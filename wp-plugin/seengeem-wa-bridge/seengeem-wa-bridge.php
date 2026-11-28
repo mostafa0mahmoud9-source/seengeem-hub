@@ -2,13 +2,13 @@
 /**
  * Plugin Name: SeenGeem WhatsApp Bridge
  * Description: جسر واتساب لمساعد سين جيم: رقمان (طلاب وأولياء أمور / مدرسين ومتابعة)، Cloud API رسمي + بوابة QR احتياطية، طابور رسائل، تتبع التسليم، وواجهة API للتطبيقات.
- * Version: 2.9.9
+ * Version: 2.9.10
  * Author: SeenGeem
  * Text Domain: sgb
  */
 if (!defined('ABSPATH')) { exit; }
 
-define('SGB_VER', '2.9.9');
+define('SGB_VER', '2.9.10');
 define('SGB_OPT', 'sgb_settings');
 
 /* ───────────── الإعدادات ───────────── */
@@ -322,7 +322,8 @@ add_action('rest_api_init', function () {
         $t = $wpdb->prefix . 'sgb_outbox';
         $grp = array('wait' => "'queued','sending','qr_pending'", 'sent' => "'sent'", 'ok' => "'delivered','read'", 'bad' => "'failed'", 'skip' => "'cancelled'");
         $f = (string) $req->get_param('f');
-        $w = array('1=1'); $a = array();
+        $au = (string) $req->get_param('aud');
+        $w = array(in_array($au, array('students', 'parents', 'staff'), true) && function_exists('sgb_aud_where') ? sgb_aud_where($au) : '1=1'); $a = array();
         if (isset($grp[$f])) { $w[] = 'status IN (' . $grp[$f] . ')'; }
         elseif ($f === 'done') { $w[] = "status IN ('sent','delivered','read')"; }
         $q = trim((string) $req->get_param('q'));
@@ -336,7 +337,47 @@ add_action('rest_api_init', function () {
         $rows = (array) $wpdb->get_results($a ? $wpdb->prepare($sql, $a) : $sql, ARRAY_A);
         $more = count($rows) > $lim;
         if ($more) { array_pop($rows); }
-        return array('rows' => $rows, 'more' => $more, 'time' => time());
+        $tails = function_exists('sgb_parent_tails') ? array_flip(sgb_parent_tails()) : array();
+        foreach ($rows as &$rw) { $rw['aud'] = $rw['channel'] === 'staff' ? 'staff' : (isset($tails[substr($rw['to_phone'], -10)]) ? 'parents' : 'students'); }
+        unset($rw);
+        $out = array('rows' => $rows, 'more' => $more, 'time' => time());
+        if ($before <= 0 && function_exists('sgb_aud_where')) {
+            $out['auds'] = array();
+            foreach (array('all', 'students', 'parents', 'staff') as $k) { $out['auds'][$k] = (int) $wpdb->get_var("SELECT COUNT(*) FROM $t WHERE " . sgb_aud_where($k)); }
+        }
+        return $out;
+    }));
+    register_rest_route($ns, '/phone-log', array('methods' => 'GET', 'permission_callback' => 'sgb_auth', 'callback' => function ($req) {
+        global $wpdb;
+        $t = $wpdb->prefix . 'sgb_outbox';
+        $ph = sgb_phone((string) $req->get_param('phone'));
+        if (!$ph) { return new WP_Error('bad_phone', 'رقم غير صالح', array('status' => 400)); }
+        $rows = (array) $wpdb->get_results($wpdb->prepare("SELECT id,channel,to_phone,body,rule_key,status,error,created,sent_at FROM $t WHERE to_phone=%s ORDER BY id DESC LIMIT 300", $ph), ARRAY_A);
+        $own = function_exists('sgb_phone_owner') ? sgb_phone_owner($ph, $rows ? $rows[0]['channel'] : '') : array('', '');
+        return array('phone' => $ph, 'owner' => $own[1], 'kind' => $own[0], 'rows' => $rows);
+    }));
+    register_rest_route($ns, '/msg-edit', array('methods' => 'POST', 'permission_callback' => 'sgb_auth', 'callback' => function ($req) {
+        global $wpdb;
+        $t = $wpdb->prefix . 'sgb_outbox';
+        $id = (int) $req->get_param('id');
+        $mode = sanitize_key((string) $req->get_param('mode'));
+        $body = sanitize_textarea_field(wp_unslash((string) $req->get_param('body')));
+        $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM $t WHERE id=%d", $id));
+        if (!$row) { return new WP_Error('gone', 'الرسالة غير موجودة', array('status' => 404)); }
+        if ($mode === 'cancel') {
+            $n = $wpdb->query($wpdb->prepare("UPDATE $t SET status='cancelled', error='أُلغيت يدويًا' WHERE id=%d AND status IN ('queued','qr_pending')", $id));
+            if (!$n) { return new WP_Error('gone', 'الرسالة اتبعتت أو اتغيّرت حالتها', array('status' => 409)); }
+            return array('ok' => true);
+        }
+        if (trim($body) === '') { return new WP_Error('empty', 'النص فاضي', array('status' => 400)); }
+        if ($mode === 'save') {
+            $n = $wpdb->query($wpdb->prepare("UPDATE $t SET body=%s WHERE id=%d AND status IN ('queued','qr_pending')", $body, $id));
+            if (!$n) { return new WP_Error('gone', 'الرسالة اتبعتت أو اتغيّرت حالتها', array('status' => 409)); }
+            return array('ok' => true);
+        }
+        $new = sgb_enqueue($row->channel, $row->to_phone, $body, array('rule' => 'manual', 'allow_repeat' => 1, 'priority' => 5, 'no_vary' => 1));
+        if (is_wp_error($new)) { return new WP_Error('err', $new->get_error_message(), array('status' => 400)); }
+        return array('ok' => true, 'id' => (int) $new);
     }));
     register_rest_route($ns, '/stats', array('methods' => 'GET', 'permission_callback' => 'sgb_auth', 'callback' => 'sgb_stats'));
     register_rest_route($ns, '/retry', array('methods' => 'POST', 'permission_callback' => 'sgb_auth', 'callback' => function ($req) {
