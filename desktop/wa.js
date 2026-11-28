@@ -32,10 +32,40 @@ const PHASES = [
   { upto: 30, name: 'مرحلة 3: نشاط متوسط',          delay: [10, 25], every: 20, rest: [120, 240] },
   { upto: 1e9, name: 'مرحلة 4: رقم مستقر',          delay: [7, 18],  every: 20, rest: [120, 240] },
 ];
+
+/* 2.9.11 إرسال آمن شبيه بالبشر: كتابة بطول يناسب الرسالة، وفواصل عشوائية طويلة، وراحات، وتوقف عند أي تحذير */
+const SAFE_PHASES = [
+  { upto: 7,  delay: [60, 150], every: [4, 7],  rest: [600, 1200] },
+  { upto: 14, delay: [45, 120], every: [5, 8],  rest: [480, 900] },
+  { upto: 30, delay: [40, 100], every: [6, 10], rest: [420, 800] },
+  { upto: 1e9, delay: [35, 90], every: [7, 12], rest: [360, 700] },
+];
+function safeDelayMs(ph, fails) {
+  let ms = rnd(ph.delay[0], ph.delay[1]) * 1000 * (fails >= 2 ? 2 : 1);
+  if (Math.random() < 0.08) { ms += rnd(180, 480) * 1000; }
+  return ms;
+}
+async function humanType(sock, jid, body) {
+  try {
+    await sock.presenceSubscribe(jid);
+    await sock.sendPresenceUpdate('available');
+    await sleep(rnd(1200, 3500));
+    const total = Math.min(20000, Math.max(2500, String(body || '').length * rnd(55, 85) + rnd(500, 2000)));
+    let t = 0;
+    while (t < total) {
+      await sock.sendPresenceUpdate('composing', jid);
+      const step = Math.min(total - t, rnd(2500, 6000)); await sleep(step); t += step;
+      if (t < total && Math.random() < 0.35) { await sock.sendPresenceUpdate('paused', jid); await sleep(rnd(500, 1800)); }
+    }
+    await sock.sendPresenceUpdate('paused', jid);
+    await sleep(rnd(300, 900));
+  } catch (e) { /* ليست أساسية */ }
+}
+const RISK_RE = /rate-overlimit|forbidden|\b403\b|\b429\b|restrict|blocked|spam|too many/i;
 function phaseOf(ch) {
   const t = cfg.linked && cfg.linked[ch];
   const days = t ? (Date.now() - t) / 86400000 : 0;
-  return PHASES.find(p => days < p.upto);
+  return SAFE_PHASES.find(p => days < p.upto);
 }
 
 function load() {
@@ -229,7 +259,7 @@ async function flushAcks() {
   }
 }
 async function loop(ch, gen) {
-  let sentRun = 0, fails = 0;
+  let sentRun = 0, fails = 0, nextRest = rnd(4, 7);
   while (RT[ch] && RT[ch].gen === gen && RT[ch].client && S[ch] && S[ch].state === 'ready') {
     try {
       await flushAcks();
@@ -249,23 +279,23 @@ async function loop(ch, gen) {
           if (!hit || !hit.exists) throw new Error('الرقم غير مسجل على واتساب');
           const jid = hit.jid;
           // محاكاة بشرية: «يكتب...» لمدة قصيرة قبل الإرسال
-          try { await sock.presenceSubscribe(jid); await sock.sendPresenceUpdate('composing', jid); await sleep(rnd(1500, 4000)); await sock.sendPresenceUpdate('paused', jid); } catch (e) { /* ليست أساسية */ }
+          await humanType(sock, jid, it.body);
           const msg = await sock.sendMessage(jid, { text: it.body });
           sentRun++; fails = 0; LAST_ACT = Date.now(); ledgerAdd(it); rememberSent(msg);
           await ackSent(it.id, msg && msg.key && msg.key.id);   // الإرسال تم فعلًا: أي فشل في التأكيد لا يجعل الرسالة «فاشلة»
         } catch (e) {
           const m = String(e && e.message || e);
-          if (m.indexOf('غير مسجل') < 0) fails++;     // رقم غير موجود ليس مؤشر مشكلة في الخط
+          if (RISK_RE.test(m)) { fails = 99; } else if (RISK_RE.test(m)) { fails = 99; } else if (m.indexOf('غير مسجل') < 0) fails++;     // رقم غير موجود ليس مؤشر مشكلة في الخط
           await api('ack', { method: 'POST', body: JSON.stringify({ id: it.id, ok: false, error: m.slice(0, 200) }) }).catch(() => {});
         }
         if (fails >= 4) {                              // فشل متكرر: وقف نصف ساعة لحماية الرقم
           notify('توقف الإرسال على ' + LABEL[ch] + ' نصف ساعة لتكرار الفشل. راجع الاتصال.');
           setState(ch, { error: 'توقف مؤقت لتكرار الفشل (نصف ساعة)' });
-          fails = 0; await sleep(30 * 60000); setState(ch, { error: '' });
+          const long = fails >= 99; fails = 0; await sleep((long ? 6 * 60 : 30) * 60000); setState(ch, { error: '' });
           break;
         }
-        await sleep(rnd(ph.delay[0], ph.delay[1]) * 1000 * slow);
-        if (sentRun > 0 && sentRun % ph.every === 0) { await sleep(rnd(ph.rest[0], ph.rest[1]) * 1000); }
+        await sleep(safeDelayMs(ph, fails));
+        if (sentRun > 0 && sentRun >= nextRest) { nextRest = sentRun + rnd(ph.every[0], ph.every[1]); await sleep(rnd(ph.rest[0], ph.rest[1]) * 1000); }
       }
     } catch (e) { /* مشكلة اتصال مؤقتة */ }
     await sleep(10000);

@@ -19,7 +19,7 @@ function sgb_qr_cap($ch = 'students') {
     if (!get_option('sgb_warmup', 1)) { return $max; }
     $first = sgb_qr_first($ch);
     $days = $first ? (time() - $first) / 86400 : 0;
-    $cap = $days < 7 ? 100 : ($days < 14 ? 200 : ($days < 30 ? 400 : $max));
+    $cap = $days < 7 ? 40 : ($days < 14 ? 70 : ($days < 30 ? 120 : 200));   // 2.9.11: سقف يومي هادئ لحماية الرقم
     return min($max, $cap);
 }
 
@@ -87,6 +87,24 @@ function sgb_staff_block_reason($phone, $rk) {
     if (!isset($m['ok'][$phone])) { return 'ليس مدرسًا/موظفًا حاليًا في المنصة'; }
     return '';
 }
+/** عمر الخط بالأيام (يبدأ من أول إرسال ناجح بعد آخر إعادة ضبط للأمان) */
+function sgb_safe_age($ch) { $f = sgb_qr_first($ch); return $f ? (time() - $f) / 86400 : 0; }
+function sgb_hour_cap($ch) { $a = sgb_safe_age($ch); return $a < 7 ? 6 : ($a < 14 ? 10 : ($a < 30 ? 18 : 30)); }
+function sgb_new_cap($ch) { $a = sgb_safe_age($ch); return $a < 7 ? 12 : ($a < 14 ? 25 : ($a < 30 ? 40 : 60)); }
+/** هل بيننا وبين الرقم تعامل سابق؟ (رسالة وصلت له، أو رد علينا) */
+function sgb_known_contact($phone) {
+    global $wpdb;
+    $t = $wpdb->prefix . 'sgb_outbox'; $i = $wpdb->prefix . 'sgb_incoming';
+    if ($wpdb->get_var($wpdb->prepare("SELECT id FROM $t WHERE to_phone=%s AND sent_at IS NOT NULL AND status IN ('sent','delivered','read') LIMIT 1", $phone))) { return true; }
+    return (bool) $wpdb->get_var($wpdb->prepare("SELECT id FROM $i WHERE from_phone=%s LIMIT 1", $phone));
+}
+/** إعادة ضبط واحدة: بعد تقييد الحساب نبدأ تسخين جديد وبطيء لكل رقم */
+add_action('init', function () {
+    if (get_option('sgb_safe_v2')) { return; }
+    update_option('sgb_qr_first', array('students' => time(), 'staff' => time()), false);
+    update_option('sgb_safe_v2', time(), false);
+});
+
 function sgb_pull($req) {
     global $wpdb;
     $t = $wpdb->prefix . 'sgb_outbox';
@@ -107,7 +125,15 @@ function sgb_pull($req) {
             if ($why !== '') { $wpdb->update($t, array('status' => 'cancelled', 'error' => $why), array('id' => $q->id)); }
         }
     }
+    // 2.9.11 إرسال آمن: سقف ساعي + فاصل عشوائي بين الرسائل + رسالة واحدة في كل سحب
+    $okst = "'sent','delivered','read'";
+    $hourN = (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM $t WHERE channel=%s AND ((sent_at>=%d AND status IN ($okst)) OR (status='sending' AND next_try>=%d))", $ch, time() - 3600, time() - 3600));
+    if ($hourN >= sgb_hour_cap($ch)) { return array(); }
+    $lastTs = (int) $wpdb->get_var($wpdb->prepare("SELECT MAX(GREATEST(COALESCE(sent_at,0), IF(status='sending', next_try, 0))) FROM $t WHERE channel=%s AND status IN ($okst,'sending')", $ch));
+    if ($lastTs && (time() - $lastTs) < 40 + ($lastTs % 71)) { return array(); }
     $midnight = (new DateTime('today', sgb_tz()))->getTimestamp();
+    $newToday = (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM (SELECT to_phone, MIN(sent_at) m FROM $t WHERE channel=%s AND sent_at IS NOT NULL AND status IN ($okst) GROUP BY to_phone HAVING m>=%d) x", $ch, $midnight));
+    $newLeft = max(0, sgb_new_cap($ch) - $newToday);
     $done = (int) $wpdb->get_var($wpdb->prepare(
         "SELECT COUNT(*) FROM $t WHERE channel=%s AND ((sent_at>=%d AND status IN ('sent','delivered','read')) OR status='sending')", $ch, $midnight));
     $left = max(0, sgb_qr_cap($ch) - $done);
@@ -116,7 +142,7 @@ function sgb_pull($req) {
         "SELECT id,to_phone,body,priority,rule_key FROM $t WHERE status='qr_pending' AND channel=%s AND priority>=%d AND (priority>=2 OR %d>0) ORDER BY priority DESC, id ASC LIMIT 40", $ch, $minp, $left));
     $out = array(); $n = 0; $picked = array();
     foreach ($rows as $r) {
-        if (count($out) >= 12) { break; }
+        if (count($out) >= 1) { break; }
         // رقم واحد = رسالة واحدة في الدفعة، وفاصل 6 ساعات بين الرسائل الآلية لنفس الرقم (الأولوية العالية والرسائل اليدوية مستثناة)
         $rk = (string) $r->rule_key;
         if ((int) $r->priority < 5 && !in_array($rk, array('manual', 'eng_manual', 'eng_report', 'manager_digest', 'mgr_daily', 'mgr_followup', 'test'), true)) {
@@ -125,6 +151,7 @@ function sgb_pull($req) {
             if ($wpdb->get_var($wpdb->prepare("SELECT id FROM $t WHERE to_phone=%s AND id<>%d AND ((status IN ('sent','delivered','read') AND sent_at>%d) OR (status='sending' AND next_try>%d)) AND rule_key IS NOT NULL AND rule_key NOT IN ('manual','eng_manual') LIMIT 1", $r->to_phone, $r->id, $lim, $lim))) { continue; }
         }
         $picked[$r->to_phone] = 1;
+        if (!sgb_known_contact($r->to_phone) && $newLeft <= 0 && (int) $r->priority < 5) { continue; }
         if ((int) $r->priority < 2) { if ($n >= $left) { continue; } $n++; }
         // لا نرسل نصًا وصل لنفس الرقم من قبل
         if ($wpdb->get_var($wpdb->prepare("SELECT id FROM $t WHERE to_phone=%s AND body=%s AND id<>%d AND status IN ('sent','delivered','read') AND sent_at>%d LIMIT 1", $r->to_phone, $r->body, $r->id, time() - 3 * 86400))) {
@@ -157,6 +184,10 @@ function sgb_after_ack($id, $ok, $error) {
             $f[$ch] = time();
             update_option('sgb_qr_first', $f, false);
         }
+        return;
+    }
+    if (preg_match('/rate-overlimit|forbidden|\b403\b|\b429\b|restrict|blocked|spam|too many|مقيد|حظر/iu', (string) $error)) {
+        update_option('sgb_pause', array('until' => time() + 6 * 3600, 'channel' => $ch, 'reason' => 'واتساب أرجع تحذير أو تقييد أثناء الإرسال — توقف تلقائي 6 ساعات لحماية الرقم'), false);
         return;
     }
     if (strpos($error, 'غير مسجل') !== false) { return; } // رقم غير موجود على واتساب ليس مؤشر حظر
