@@ -55,6 +55,8 @@ function sgb_desktop_alive($ch) {
 function sgb_staff_map() {
     static $m = null;
     if ($m !== null) { return $m; }
+    $c = get_transient('sgb_staffmap');
+    if (is_array($c)) { $m = $c; return $m; }
     $m = array('ok' => array(), 'excl' => array());
     if (!function_exists('sgb_eng_roles') || !function_exists('sgb_eng_user_phone')) { $m = false; return $m; }
     $X = (array) get_option('sgb_tm_excl', array());
@@ -65,8 +67,17 @@ function sgb_staff_map() {
             if (!empty($X[$u->ID])) { $m['excl'][$ph] = 1; } else { $m['ok'][$ph] = 1; }
         }
     }
+    set_transient('sgb_staffmap', $m, 300);
     return $m;
 }
+/** تفريغ الكاش فور حذف/تعديل مستخدم أو تغيير الاستثناءات */
+function sgb_staff_map_flush() { delete_transient('sgb_staffmap'); delete_transient('sgb_ptail'); }
+add_action('delete_user', 'sgb_staff_map_flush');
+add_action('profile_update', 'sgb_staff_map_flush');
+add_action('user_register', 'sgb_staff_map_flush');
+add_action('set_user_role', 'sgb_staff_map_flush');
+add_action('update_option_sgb_tm_excl', 'sgb_staff_map_flush');
+add_action('update_option_sgb_tm_phones', 'sgb_staff_map_flush');
 /** سبب منع رسالة آلية لرقم على قناة المدرسين، أو '' لو مسموح. */
 function sgb_staff_block_reason($phone, $rk) {
     if (in_array((string) $rk, array('manual', 'eng_manual', 'eng_report', 'manager_digest', 'mgr_daily', 'mgr_followup', 'test'), true)) { return ''; }
