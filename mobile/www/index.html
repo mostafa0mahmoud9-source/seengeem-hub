@@ -71,6 +71,7 @@ iframe{width:100%;height:75vh;border:0;border-radius:12px;background:#fff}
   <div class="grid" id="kpis"></div>
   <div class="card" style="margin-top:12px"><h3>خطوات التشغيل</h3><div id="steps"></div></div>
   <div class="card"><h3>أرقام الواتساب</h3><div id="chs"></div></div>
+  <div class="card" id="mobcard" style="display:none"></div>
   <div class="card" id="emg"></div>
 </section>
 
@@ -228,7 +229,26 @@ function renderChannels(){
     if(d){h+='<div style="margin-bottom:8px">'+(ds&&ds.enabled===false?'<button class="btn" onclick="dsDo(\'connect\',\''+k+'\')">تشغيل هذا الرقم</button>':'<button class="btn alt" onclick="dsDo(\'connect\',\''+k+'\')">إعادة الاتصال</button> <button class="btn alt" onclick="dsPair(\''+k+'\')">ربط برقم الهاتف</button> <button class="btn alt" onclick="dsDo(\'logout\',\''+k+'\')">فصل وربط رقم آخر</button> <button class="btn alt" onclick="dsDo(\'disable\',\''+k+'\')">إيقاف</button>')+'</div>'}
     return h}).join('')+(d?'':'<p class="muted">ربط الواتساب (QR) بيتم من برنامج الكمبيوتر، والتطبيق هنا بيعرض الحالة بس.</p>')}
 function dsAge(k,v){window.sgDesktop.setAge(k,+v).then(function(s){DS=s;renderHome();toast('تم ضبط عمر الخط')})}
+
+/* الإرسال من الموبايل: نبعت للمحرك بيانات الموقع تلقائيًا (من غير ما تفتح شاشة المحرك) ونعرض حالته */
+var MST=null,MOBI=false,MTXT={idle:'لم يبدأ',starting:'جاري التشغيل...',qr:'الرقم غير مربوط بالموبايل — لازم تربطه مرة واحدة',ready:'متصل ✔ جاهز للإرسال',disconnected:'انفصل، جاري إعادة الاتصال',error:'خطأ'};
+function nodeP(){return window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.CapacitorNodeJS}
+function mobSend(o){try{nodeP().send({eventName:'cmd',args:[JSON.stringify(o)]})}catch(e){}}
+function mobEngineInit(){var P=nodeP();if(!P||!S.url||!S.key){return}
+  if(MOBI){mobSend({cmd:'config',site:S.url,key:S.key});return}MOBI=true;
+  try{P.addListener('state',function(ev){try{MST=JSON.parse((ev.args&&ev.args[0])||ev.value||'null');renderMob()}catch(e){}})}catch(e){}
+  var go=function(){mobSend({cmd:'config',site:S.url,key:S.key});mobSend({cmd:'status'})};
+  (P.whenReady?P.whenReady():Promise.resolve()).then(go).catch(go);
+  setInterval(function(){mobSend({cmd:'status'})},8000);setTimeout(renderMob,3000)}
+function renderMob(){var c=$('mobcard');if(!c)return;if(!nodeP()){c.style.display='none';return}c.style.display='';
+  var h='<h3>📲 الإرسال من الموبايل</h3><p class="muted" style="margin:0 0 8px">الموبايل بيرسل لوحده لما الكمبيوتر يقفل أو يسكت أكتر من 4 دقايق. كل رقم لازم يتربط بالموبايل مرة واحدة.</p>';
+  if(!MST){h+='<p class="muted">المحرك لسه ما ردّش... لو فضل كده، اقفل التطبيق وافتحه تاني.</p>'}
+  else{['students','staff'].forEach(function(k){var d=(MST.channels||{})[k]||{state:'idle'};
+    h+='<div class="row"><span>'+esc((d.label)||k)+'</span><b class="'+(d.state==='ready'?'ok':(d.state==='error'?'bad':''))+'">'+esc(MTXT[d.state]||d.state)+'</b></div>'+(d.error?'<div class="bad" style="font-size:13px">'+esc(d.error)+'</div>':'')});
+    if(!MST.configured)h+='<p class="bad">المحرك غير مربوط بالموقع — اربط التطبيق بالموقع من «المزيد».</p>'}
+  h+='<button class="btn" onclick="openEngine()">فتح شاشة ربط أرقام الموبايل</button>';c.innerHTML=h}
 function openEngine(){if(!S.url||!S.key){alert('اربط التطبيق بالموقع أولًا');return}var c=btoa(unescape(encodeURIComponent(JSON.stringify({u:S.url,k:S.key})))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');location.href='https://localhost/engine.html#c='+c}
+try{if(/Android/.test(navigator.userAgent)&&localStorage.getItem('sgb_native')){setTimeout(mobEngineInit,1500);setInterval(function(){if(S.url&&S.key)mobEngineInit()},60000)}}catch(e){}
 try{if(/Android/.test(navigator.userAgent)&&localStorage.getItem('sgb_native')){var ec=document.getElementById('engcard');if(ec)ec.style.display=''}}catch(e){}
 function dsPair(k){var p=prompt('اكتب رقم واتساب بالصيغة الدولية بدون + (مثال 201001234567)');if(!p)return;window.sgDesktop.pair(k,p).then(function(s){DS=s;renderHome()})}
 function dsDo(a,k){if(a==='logout'&&!confirm('فصل الرقم الحالي؟ هتحتاج تمسح كود جديد.'))return;window.sgDesktop[a](k).then(function(s){DS=s;renderHome()})}
