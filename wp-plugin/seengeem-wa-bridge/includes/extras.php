@@ -140,6 +140,9 @@ function sgb_pull($req) {
     $minp = sgb_in_quiet_hours() ? 1 : -1000;   // كانت 0 فتُهمل الرسائل ذات الأولوية السالبة (الجماعية) ولا تُسحب أبدًا
     $rows = $wpdb->get_results($wpdb->prepare(
         "SELECT id,to_phone,body,priority,rule_key FROM $t WHERE status='qr_pending' AND channel=%s AND priority>=%d AND (priority>=2 OR %d>0) ORDER BY priority DESC, id ASC LIMIT 40", $ch, $minp, $left));
+    foreach ($rows as $k => $r) { if (sgb_phone_fake($r->to_phone)) { $wpdb->update($t, array('status' => 'cancelled', 'error' => 'رقم وهمي أو غير صالح'), array('id' => $r->id)); unset($rows[$k]); } }
+    $kn = array(); foreach ($rows as $r) { $kn[$r->id] = sgb_known_contact($r->to_phone) ? 1 : 0; }
+    usort($rows, function ($a, $b) use ($kn) { if ((int) $a->priority !== (int) $b->priority) { return (int) $b->priority - (int) $a->priority; } if ($kn[$a->id] !== $kn[$b->id]) { return $kn[$b->id] - $kn[$a->id]; } return (int) $a->id - (int) $b->id; });
     $out = array(); $n = 0; $picked = array();
     foreach ($rows as $r) {
         if (count($out) >= 1) { break; }
@@ -188,9 +191,16 @@ function sgb_after_ack($id, $ok, $error) {
     }
     if (preg_match('/rate-overlimit|forbidden|\b403\b|\b429\b|restrict|blocked|spam|too many|مقيد|حظر/iu', (string) $error)) {
         update_option('sgb_pause', array('until' => time() + 6 * 3600, 'channel' => $ch, 'reason' => 'واتساب أرجع تحذير أو تقييد أثناء الإرسال — توقف تلقائي 6 ساعات لحماية الرقم'), false);
+        if (function_exists('sgb_alert')) { sgb_alert('risk:' . $ch, 'واتساب رجّع تحذير/تقييد أثناء الإرسال على ' . ($ch === 'students' ? 'رقم الطلاب' : 'رقم المدرسين') . '. الإرسال وقف تلقائيًا 6 ساعات لحماية الرقم.', $ch); }
         return;
     }
     if (strpos($error, 'غير مسجل') !== false) { return; } // رقم غير موجود على واتساب ليس مؤشر حظر
+    $last6 = $wpdb->get_col($wpdb->prepare("SELECT status FROM $t WHERE channel=%s AND status IN ('sent','delivered','read','failed') AND (error IS NULL OR error NOT LIKE %s) ORDER BY id DESC LIMIT 6", $ch, '%غير مسجل%'));
+    if (count($last6) >= 6 && count(array_unique($last6)) === 1 && $last6[0] === 'failed') {
+        update_option('sgb_pause', array('until' => time() + 2 * 3600, 'channel' => $ch, 'reason' => '6 رسائل فاشلة متتالية — توقف ساعتين للفحص'), false);
+        if (function_exists('sgb_alert')) { sgb_alert('fail6:' . $ch, '6 رسائل فشلت ورا بعض على ' . ($ch === 'students' ? 'رقم الطلاب' : 'رقم المدرسين') . ' — الإرسال وقف ساعتين. راجع حالة الرقم.', $ch); }
+        return;
+    }
     $rows = $wpdb->get_col($wpdb->prepare(
         "SELECT status FROM $t WHERE channel=%s AND status IN ('sent','delivered','read','failed') AND (error IS NULL OR error NOT LIKE %s) ORDER BY id DESC LIMIT 20", $ch, '%غير مسجل%'));
     if (count($rows) >= 10) {
@@ -226,10 +236,14 @@ add_action('rest_api_init', function () {
         if (!$l[0]) { return array('ok' => true, 'standby' => true, 'host' => $l[1]); }
         $gw = (array) get_option('sgb_gw', array());
         $prev_ready = isset($gw[$ch]['ready_ts']) ? (int) $gw[$ch]['ready_ts'] : 0;
+        $prev_state = isset($gw[$ch]['state']) ? $gw[$ch]['state'] : '';
         $gw[$ch] = array('state' => sanitize_key(isset($b['state']) ? $b['state'] : ''), 'phone' => sanitize_text_field(isset($b['phone']) ? $b['phone'] : ''), 'ts' => time());
         $gw[$ch]['ready_ts'] = $gw[$ch]['state'] === 'ready' ? time() : $prev_ready;
         update_option('sgb_gw', $gw, false);
         sgb_qr_store($ch, $gw[$ch]['state'], isset($b['qr']) ? $b['qr'] : '');
+        if ($prev_state === 'ready' && in_array($gw[$ch]['state'], array('qr', 'error'), true) && function_exists('sgb_alert')) {
+            sgb_alert('lost:' . $ch, ($ch === 'students' ? 'رقم الطلاب' : 'رقم المدرسين') . ' اتفصل من واتساب' . ($gw[$ch]['state'] === 'qr' ? ' ويحتاج مسح QR جديد من برنامج الكمبيوتر.' : ' (خطأ في الاتصال).') . ' الإرسال على الرقم ده واقف لحد ما يتربط تاني.', $ch);
+        }
         // عمر الخط كما يحدده البرنامج (يضبط مرحلة الحد اليومي)
         if (!empty($b['since']) && (int) $b['since'] > time() - 3650 * 86400 && (int) $b['since'] <= time()) {
             $f = get_option('sgb_qr_first', array());

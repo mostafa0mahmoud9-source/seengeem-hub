@@ -71,6 +71,7 @@ iframe{width:100%;height:75vh;border:0;border-radius:12px;background:#fff}
   <div class="grid" id="kpis"></div>
   <div class="card" style="margin-top:12px"><h3>خطوات التشغيل</h3><div id="steps"></div></div>
   <div class="card"><h3>أرقام الواتساب</h3><div id="chs"></div></div>
+  <div class="card" id="healthcard"></div>
   <div class="card" id="mobcard" style="display:none"></div>
   <div class="card" id="emg"></div>
 </section>
@@ -80,6 +81,7 @@ iframe{width:100%;height:75vh;border:0;border-radius:12px;background:#fff}
     <button class="chip on" data-m="log" onclick="setMV('log')">السجل</button>
     <button class="chip" data-m="q" onclick="setMV('q')">✏️ منتظرة (تعديل لمرة واحدة)</button>
     <button class="chip" data-m="r" onclick="setMV('r')">📝 أنواع الرسائل (تعديل دائم)</button>
+    <button class="chip" data-m="s" onclick="setMV('s')">📅 إرسال مجدول</button>
   </div>
   <div id="mlog">
     <div class="card">
@@ -87,11 +89,18 @@ iframe{width:100%;height:75vh;border:0;border-radius:12px;background:#fff}
       <div class="chips" id="achips" style="margin-bottom:6px"></div>
       <div class="chips" id="chips"></div>
       <input id="q" placeholder="ابحث برقم أو بنص الرسالة..." oninput="msearch()">
+      <div class="row" style="gap:6px;flex-wrap:wrap;border:0;padding:4px 0"><select id="qrule" style="width:auto;margin:0" onchange="msearch()"><option value="">كل الأنواع</option></select>
+        <input id="qfrom" type="date" style="width:auto;margin:0" onchange="msearch()"><input id="qto" type="date" style="width:auto;margin:0" onchange="msearch()">
+        <button class="btn alt" style="margin:0" onclick="exportCsv()">⬇️ تصدير Excel</button></div>
       <div id="mlist"></div>
     </div>
     <button class="btn alt" onclick="retryAll()">🔁 إعادة محاولة الرسائل الفاشلة</button>
   </div>
   <div id="mph" style="display:none"></div>
+  <div id="ms" style="display:none"><div class="card"><h3>📅 إرسال رسالة مجدولة</h3><p class="muted">اكتب رسالة لفئة وحدد وقتها. بتتوزع تلقائيًا على أيام بحسب حدود الأمان. استخدم <code>{name}</code> لاسم المستلم، و<code>{أهلًا|مرحبًا}</code> لتنويع الصيغ.</p>
+    <div class="chips" id="sa"></div><input id="sg" placeholder="الصفوف (اختياري) مفصولة بفاصلة، سيبها فاضية لكل الصفوف"><label>وقت الإرسال</label><input id="sw" type="datetime-local">
+    <textarea id="st" rows="4" placeholder="نص الرسالة"></textarea><button class="btn" onclick="schedAdd()">جدولة</button></div>
+    <div class="card"><h3>الرسائل المجدولة</h3><div id="sl"></div></div></div>
   <div id="mq" style="display:none"><div class="card"><h3>الرسائل المنتظرة <span id="qcnt"></span></h3><p class="muted">عدّل نص رسالة قبل ما تتبعت، أو ألغِها. التعديل هنا على الرسالة دي بس.</p><div id="qlist"></div></div></div>
   <div id="mr" style="display:none"><div class="card"><h3>أنواع الرسائل</h3><p class="muted">عدّل نص أي نوع بشكل دائم (يسري على الرسائل الجاية)، أو أوقف النوع كله. استخدم المتغيرات بين أقواس مثل {name}.</p><div id="rlist"></div></div></div>
 </section>
@@ -117,6 +126,7 @@ iframe{width:100%;height:75vh;border:0;border-radius:12px;background:#fff}
 
 <section id="v-reports">
   <div class="card" id="imp"></div>
+  <div class="card" id="impact"></div>
   <div class="card" id="prot"></div>
   <div class="card"><h3>تأخير التصوير هذا الشهر</h3><div id="late"></div></div>
   <div class="card"><h3>المُرسَل آخر 7 أيام</h3><div class="bars" id="bars"></div></div>
@@ -246,7 +256,40 @@ function renderMob(){var c=$('mobcard');if(!c)return;if(!nodeP()){c.style.displa
   else{['students','staff'].forEach(function(k){var d=(MST.channels||{})[k]||{state:'idle'};
     h+='<div class="row"><span>'+esc((d.label)||k)+'</span><b class="'+(d.state==='ready'?'ok':(d.state==='error'?'bad':''))+'">'+esc(MTXT[d.state]||d.state)+'</b></div>'+(d.error?'<div class="bad" style="font-size:13px">'+esc(d.error)+'</div>':'')});
     if(!MST.configured)h+='<p class="bad">المحرك غير مربوط بالموقع — اربط التطبيق بالموقع من «المزيد».</p>'}
+  var iss=[];if(!MST){iss.push('المحرك لسه ما ردّش (اقفل التطبيق وافتحه تاني)')}else{if(!MST.configured)iss.push('التطبيق غير مربوط بالموقع');['students','staff'].forEach(function(k){var d=(MST.channels||{})[k]||{state:'idle'};var n=k==='students'?'رقم الطلاب':'رقم المدرسين';if(d.state==='qr'||d.state==='idle')iss.push(n+': غير مربوط بالموبايل — اضغط الزر تحت واربطه بالكود');if(d.state==='error')iss.push(n+': خطأ في المحرك — حدّث التطبيق لآخر نسخة')})}
+  if(HL&&HL.health){['students','staff'].forEach(function(k){var x=HL.health[k];if(x&&x.mobile_age_min!==null&&x.mobile_age_min>30)iss.push('الموقع ما استلمش تقرير من الموبايل بقاله '+x.mobile_age_min+' دقيقة — التطبيق غالبًا مقفول أو البطارية بتقفله')})}
+  h+='<div style="margin:10px 0"><b>🔎 فحص ذاتي:</b> '+(iss.length?iss.map(function(i){return '<div class="bad" style="font-size:13px">• '+esc(i)+'</div>'}).join(''):'<span class="ok">كله سليم ✔</span>')+'</div>';
   h+='<button class="btn" onclick="openEngine()">فتح شاشة ربط أرقام الموبايل</button>';c.innerHTML=h}
+
+/* ===== 2.10: صحة الرقم، تصدير، جدولة، ردود، معاينة، أثر ===== */
+var HL=null,SCH=null,SAUD={students:1};
+function loadHealth(){if(!S.url||!S.key)return;api('health').then(function(j){HL=j;renderHealth()}).catch(function(){})}
+function bar(a,b){var p=b?Math.min(100,Math.round(a*100/b)):0;return '<div style="background:rgba(255,255,255,.08);border-radius:6px;height:8px;margin:3px 0 6px"><i style="display:block;height:8px;border-radius:6px;width:'+p+'%;background:'+(p>=100?'#f87171':(p>=70?'#fbbf24':'#4ade80'))+'"></i></div>'}
+function renderHealth(){var c=$('healthcard');if(!c||!HL)return;var h='<h3>🛡️ صحة الأرقام</h3>';
+  ['students','staff'].forEach(function(k){var x=HL.health[k];if(!x)return;var ic=x.level==='ok'?'✅':(x.level==='warn'?'⚠️':'❌');
+    h+='<div style="margin:8px 0 12px"><b>'+ic+' '+esc(x.label)+'</b><div class="muted" style="font-size:13px">عمر الخط في النظام: '+x.age_days+' يوم · نسبة الفشل: '+x.fail_rate+'%</div>'+
+     '<small>الساعة دي: '+x.hour[0]+' / '+x.hour[1]+'</small>'+bar(x.hour[0],x.hour[1])+'<small>النهارده: '+x.day[0]+' / '+x.day[1]+'</small>'+bar(x.day[0],x.day[1])+'<small>أرقام جديدة النهارده: '+x.new[0]+' / '+x.new[1]+'</small>'+bar(x.new[0],x.new[1])+
+     '<div>منتظر: <b>'+x.queue+'</b>'+(x.queue?' · يخلص تقريبًا في '+x.eta_days+' يوم':'')+'</div>'+
+     x.warnings.map(function(w){return '<div class="bad" style="font-size:13px">• '+esc(w)+'</div>'}).join('')+'</div>'});
+  h+='<div class="row" style="border:0"><span>تقرير يومي للمدير على واتساب'+(HL.alert_phone?'':'<br><small class="bad">اكتب رقم الإدارة في «التقارير» عشان يشتغل</small>')+'</span><button class="btn alt" onclick="dayrep('+(HL.dayrep?0:1)+')">'+(HL.dayrep?'إيقاف':'تشغيل')+'</button></div><button class="btn alt" onclick="dayrepNow()">ابعت التقرير دلوقتي</button>';
+  c.innerHTML=h}
+function dayrep(on){post('dayrep',{on:on}).then(function(){toast('تم');loadHealth()}).catch(function(e){toast(fmtErr(e))})}
+function dayrepNow(){post('dayrep',{now:1}).then(function(r){toast(r.ok?'اتضاف التقرير للطابور':'اكتب رقم الإدارة الأول')}).catch(function(e){toast(fmtErr(e))})}
+function fillRuleSel(){var e=$('qrule');if(!e||e.dataset.f)return;e.dataset.f=1;Object.keys(RULE).forEach(function(k){var o=document.createElement('option');o.value=k;o.textContent=RULE[k];e.appendChild(o)})}
+function exportCsv(){var q='outbox-export?aud='+(AU==='all'?'':AU)+'&f='+(F==='all'?'':F)+'&rule='+encodeURIComponent($('qrule').value||'')+'&from='+($('qfrom').value||'')+'&to='+($('qto').value||'');
+  api(q).then(function(j){var b=new Blob([j.csv],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='messages.csv';document.body.appendChild(a);a.click();setTimeout(function(){a.remove()},500);toast('اتجهز الملف')}).catch(function(e){toast(fmtErr(e))})}
+function loadSched(){var a=$('sa');if(a&&!a.dataset.f){a.dataset.f=1;a.innerHTML=[['students','🎓 الطلاب'],['parents','👪 أولياء الأمور'],['teachers','👨‍🏫 المدرسين'],['employees','🧑‍💼 الموظفين']].map(function(x){return '<button class="chip'+(SAUD[x[0]]?' on':'')+'" onclick="this.classList.toggle(\'on\');SAUD[\''+x[0]+'\']=this.classList.contains(\'on\')?1:0">'+x[1]+'</button>'}).join('')}
+  api('sched').then(function(r){SCH=r;renderSched()}).catch(function(e){$('sl').innerHTML='<p class="bad">'+esc(fmtErr(e))+'</p>'})}
+function renderSched(){$('sl').innerHTML=(SCH.jobs||[]).map(function(j){return '<div class="row" style="display:block"><b>'+new Date(j.when*1000).toLocaleString('ar-EG')+'</b> · '+(j.done?'<span class="ok">اتجهزت ('+j.queued+')</span>':'<span class="muted">منتظرة</span>')+'<div class="muted" style="white-space:pre-wrap">'+esc(j.text)+'</div><small>'+j.auds.join(' + ')+(j.grades&&j.grades.length?' · '+esc(j.grades.join('، ')):'')+'</small> <button class="btn alt" onclick="schedDel(\''+j.id+'\')">حذف</button></div>'}).join('')||'<p class="muted">مفيش رسائل مجدولة</p>'}
+function schedAdd(){var auds=Object.keys(SAUD).filter(function(k){return SAUD[k]}),t=$('st').value.trim();if(!t||!auds.length){toast('اكتب النص واختار الفئة');return}
+  if(!confirm('هتتجهز الرسالة لكل الفئة المختارة وتتبعت تدريجيًا بحدود الأمان. متأكد؟'))return;
+  post('sched',{text:t,auds:auds,grades:$('sg').value.split(/[,،]/).map(function(x){return x.trim()}).filter(Boolean),when:$('sw').value}).then(function(){toast('اتجدولت');$('st').value='';loadSched()}).catch(function(e){toast(fmtErr(e))})}
+function schedDel(id){if(!confirm('حذف الجدولة؟ اللي اتجهز منها قبل كده بيفضل في الطابور.'))return;post('sched-del',{id:id}).then(loadSched).catch(function(e){toast(fmtErr(e))})}
+var KIND={stop:['طلب إيقاف','bad'],complaint:['شكوى','bad'],question:['استفسار',''],ack:['شكر/تأكيد','ok']};
+function replyTo(ph){var t=prompt('اكتب ردك على '+ph);if(!t)return;post('reply',{phone:ph,body:t}).then(function(){toast('اتضاف الرد للطابور');load()}).catch(function(e){toast(fmtErr(e))})}
+function rulePrev(k){var t=$('rt_'+k).value||((RULES[k]||{}).sample||'');if(!t){toast('مفيش نص نعمله معاينة');return}
+  post('rule-preview',{text:t}).then(function(r){$('rp_'+k).innerHTML='<div class="muted">معاينة لـ3 مستلمين:</div>'+r.samples.map(function(x){return '<div style="white-space:pre-wrap;background:rgba(255,255,255,.05);border-radius:8px;padding:8px;margin:4px 0">'+esc(x)+'</div>'}).join('')}).catch(function(e){toast(fmtErr(e))})}
+function loadImpact(){api('impact').then(function(j){$('impact').innerHTML='<h3>📈 أثر الرسائل (آخر '+j.days+' يوم)</h3><p class="muted" style="margin:0 0 6px">نسبة اللي رد خلال 3 أيام بعد الرسالة، عشان تعرف أنهي نوع بيفيد.</p>'+(j.impact.map(function(x){return '<div class="row"><span>'+esc(x.label)+'</span><span><b>'+x.pct+'%</b> <small class="muted">('+x.replied+' من '+x.sent+')</small></span></div>'}).join('')||'<p class="muted">لسه مفيش بيانات</p>')}).catch(function(){})}
 function openEngine(){if(!S.url||!S.key){alert('اربط التطبيق بالموقع أولًا');return}var c=btoa(unescape(encodeURIComponent(JSON.stringify({u:S.url,k:S.key})))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');location.href='https://localhost/engine.html#c='+c}
 try{if(/Android/.test(navigator.userAgent)&&localStorage.getItem('sgb_native')){setTimeout(mobEngineInit,1500);setInterval(function(){if(S.url&&S.key)mobEngineInit()},60000)}}catch(e){}
 try{if(/Android/.test(navigator.userAgent)&&localStorage.getItem('sgb_native')){var ec=document.getElementById('engcard');if(ec)ec.style.display=''}}catch(e){}
@@ -273,7 +316,7 @@ function setF(f){F=f;loadMsgs(true)}
 function msearch(){clearTimeout(MT);MT=setTimeout(function(){loadMsgs(true)},400)}
 function loadMsgs(reset){if(!S.url||!S.key||MS.busy)return;MS.busy=true;
   var before=(!reset&&MS.rows.length)?MS.rows[MS.rows.length-1].id:0;
-  var qs='outbox?limit=40&aud='+(AU==='all'?'':AU)+'&f='+(F==='all'?'':F)+'&q='+encodeURIComponent(($('q').value||'').trim())+(before?'&before='+before:'');
+  var qs='outbox?limit=40&aud='+(AU==='all'?'':AU)+'&rule='+encodeURIComponent(($('qrule')||{}).value||'')+'&from='+(($('qfrom')||{}).value||'')+'&to='+(($('qto')||{}).value||'')+'&f='+(F==='all'?'':F)+'&q='+encodeURIComponent(($('q').value||'').trim())+(before?'&before='+before:'');
   api(qs).then(function(j){MS.busy=false;MS.ok=true;MS.rows=reset?j.rows:MS.rows.concat(j.rows);MS.more=j.more;if(j.auds)MS.auds=j.auds;renderMsgs()}).catch(function(e){MS.busy=false;$('mlist').innerHTML='<p class="bad">'+esc(fmtErr(e))+'</p>'})}
 function fmtT(r){var t=r.sent_at&&+r.sent_at?+r.sent_at:+r.created;return new Date(t*1000).toLocaleString('ar-EG',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}
 function toggleMsg(el){var d=el.querySelector('.full');if(d)d.style.display=d.style.display==='block'?'none':'block'}
@@ -299,7 +342,7 @@ function renderPhone(){var j=PH,n=j.rows.length,h='<button class="btn alt" oncli
   $('mph').innerHTML=h}
 function pmGo(id){var e=$('pm'+id);if(e)e.scrollIntoView({behavior:'smooth',block:'start'})}
 function pmEdit(id,mode){var t=$('pb'+id);post('msg-edit',{id:id,mode:mode,body:t?t.value:''}).then(function(){toast(mode==='save'?'اتحفظ التعديل':mode==='cancel'?'اتلغت الرسالة':'اتضافت نسخة جديدة للطابور');openPhone(PH.phone);load()}).catch(function(e){toast(fmtErr(e))})}
-function renderReplies(){$('ilist').innerHTML=D?(D.incoming.map(function(r){return '<div class="row"><div><b>'+esc(r.from_phone)+'</b> · '+CH[r.channel]+'<div class="muted">'+esc(r.body)+'</div></div><span class="muted">'+new Date(r.created*1000).toLocaleString('ar-EG')+'</span></div>'}).join('')||'<p class="muted">لا توجد ردود لسه</p>'):''}
+function renderReplies(){$('ilist').innerHTML=D?(D.incoming.map(function(r){var kd=KIND[r.kind]||KIND.question;return '<div class="row"><div style="min-width:0;flex:1"><b>'+esc(r.from_phone)+'</b> · '+CH[r.channel]+' <span class="b '+(kd[1]==='bad'?'s-failed':(kd[1]==='ok'?'s-sent':'s-queued'))+'">'+kd[0]+'</span><div class="muted">'+esc(r.body)+'</div><button class="btn alt" onclick="replyTo(\''+esc(r.from_phone)+'\')">↩️ رد</button></div><span class="muted">'+new Date(r.created*1000).toLocaleString('ar-EG')+'</span></div>'}).join('')||'<p class="muted">لا توجد ردود لسه</p>'):''}
 function renderProt(){var im=R.import,dg=R.digest||{},lb=R.last_backup;
   $('prot').innerHTML='<h3>حماية الرقم والإعدادات</h3>'+
    '<div class="row"><span>تسخين الرقم تدريجيًا<br><small class="muted">الحد اليوم: طلاب '+(D&&D.qr_cap?D.qr_cap.students:'-')+' | مدرسين '+(D&&D.qr_cap?D.qr_cap.staff:'-')+' — بيزيد تلقائيًا مع عمر الرقم</small></span><button class="btn alt" onclick="toggleWarm('+(R.warmup?0:1)+')">'+(R.warmup?'مفعّل ✔ (إيقاف)':'متوقف (تفعيل)')+'</button></div>'+
@@ -307,7 +350,7 @@ function renderProt(){var im=R.import,dg=R.digest||{},lb=R.last_backup;
    '<div class="row" style="display:block"><b>ملخص الإدارة الأسبوعي (الجمعة 10 ص)</b><input id="dph" inputmode="tel" placeholder="رقم الإدارة '+esc(dg.phone||'')+'"><button class="btn" onclick="saveDigest('+(dg.enabled?0:1)+')">'+(dg.enabled?'إيقاف الملخص':'تفعيل الملخص')+'</button> <button class="btn alt" onclick="digestNow()">إرسال الآن</button></div>'+
    '<div class="row"><span>نسخة احتياطية يومية<br><small class="muted">'+(lb?'آخر نسخة: '+new Date(lb*1000).toLocaleString('ar-EG'):'لم تُؤخذ بعد')+'</small></span><button class="btn alt" onclick="backupNow()">خذ نسخة الآن</button></div>';
   $('late').innerHTML=(R.late&&R.late.length)?R.late.map(function(x){return '<div class="row"><span>'+esc(x.name||x.phone)+'</span><b>'+x.n+' مرة</b></div>'}).join(''):'<p class="muted">لا توجد تأخيرات هذا الشهر 👏</p>'}
-function renderReports(){if(!R){return}renderProt();
+function renderReports(){if(!R){return}renderProt();if(!window.__imp){window.__imp=1;loadImpact();setInterval(loadImpact,600000)}
   var im=R.import,last=im.last,sk=last&&last.skipped?Object.keys(last.skipped).map(function(k){return '<div class="row"><span>'+esc(REASON[k]||k)+'</span><b>'+last.skipped[k]+'</b></div>'}).join(''):'';
   $('imp').innerHTML='<h3>الإرسال التلقائي</h3><div class="row"><span>الحالة</span><b class="'+(im.mode==='auto'?'ok':'bad')+'">'+(im.mode==='auto'?'شغّال':'متوقف')+'</b></div>'+
    '<div class="row"><span>أقصى رسائل لكل رقم يوميًا</span><b>'+im.per_contact_cap+'</b></div>'+
@@ -342,9 +385,9 @@ function saveCfg(){var raw=($('code').value||'').trim();
 
 
 var MV='log',QUEUE=[],RULES={};
-function setMV(m){MV=m;if($('mph'))$('mph').style.display='none';['log','q','r'].forEach(function(x){$('m'+x).style.display=x===m?'':'none'});
+function setMV(m){MV=m;if($('mph'))$('mph').style.display='none';['log','q','r','s'].forEach(function(x){var e=$('m'+x);if(e)e.style.display=x===m?'':'none'});
   document.querySelectorAll('#mv .chip').forEach(function(b){b.classList.toggle('on',b.dataset.m===m)});
-  if(m==='q')loadQueue();if(m==='r')loadRules()}
+  if(m==='q')loadQueue();if(m==='r')loadRules();if(m==='s')loadSched()}
 function loadQueue(){$('qlist').innerHTML='<p class="muted">جاري التحميل...</p>';
   api('queue').then(function(r){QUEUE=r.queue||[];renderQueue()}).catch(function(e){$('qlist').innerHTML='<p class="bad">'+esc(fmtErr(e))+'</p>'})}
 function renderQueue(){
@@ -362,7 +405,7 @@ function renderRules(){
      (x.sample?'<p class="muted">آخر نص اتبعت: '+esc(x.sample)+'</p>':'<p class="muted">لسه مفيش رسالة من النوع ده اتجهزت.</p>')+
      (x.vars&&x.vars.length?'<p class="muted">المتغيرات: '+x.vars.map(function(v){return '<code>{'+esc(v)+'}</code>'}).join(' ')+'</p>':'')+
      '<textarea id="rt_'+esc(k)+'" rows="4" placeholder="سيب فاضي لاستخدام النص الأصلي">'+esc(x.text)+'</textarea>'+
-     '<button class="btn" onclick="ruleSave(\''+k+'\')">حفظ النص</button> <button class="btn alt" onclick="ruleSet(\''+k+'\',{text:\'\'})">رجوع للنص الأصلي</button> <button class="btn '+(x.off?'':'red')+'" onclick="ruleSet(\''+k+'\',{off:'+(x.off?0:1)+'})">'+(x.off?'تشغيل النوع':'إيقاف النوع')+'</button></details>'}).join('')}
+     '<button class="btn" onclick="ruleSave(\''+k+'\')">حفظ النص</button> <button class="btn alt" onclick="rulePrev(\''+k+'\')">👁 معاينة</button> <button class="btn alt" onclick="ruleSet(\''+k+'\',{text:\'\'})">رجوع للنص الأصلي</button> <button class="btn '+(x.off?'':'red')+'" onclick="ruleSet(\''+k+'\',{off:'+(x.off?0:1)+'})">'+(x.off?'تشغيل النوع':'إيقاف النوع')+'</button><div id="rp_'+esc(k)+'"></div></details>'}).join('')}
 function ruleSave(k){ruleSet(k,{text:$('rt_'+k).value})}
 function ruleSet(k,b){b.key=k;post('rules',b).then(function(){toast('تم الحفظ');loadRules()}).catch(function(e){toast(fmtErr(e))})}
 
@@ -416,7 +459,7 @@ function checkApk(){
   document.addEventListener('click',function(){try{if('Notification' in window&&Notification.permission==='default')Notification.requestPermission()}catch(e){}},{once:true});
   checkApk();setInterval(checkApk,30*60*1000);
   document.addEventListener('visibilitychange',function(){if(!document.hidden)checkApk()});
-  load();setInterval(function(){if(!document.hidden)load()},15000);
+  load();setInterval(function(){if(!document.hidden)load()},15000);loadHealth();setInterval(function(){if(!document.hidden)loadHealth()},60000);setTimeout(fillRuleSel,1500);
 })();
 </script>
 </body>

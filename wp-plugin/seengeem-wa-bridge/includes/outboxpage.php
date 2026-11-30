@@ -174,6 +174,7 @@ function sgb_outbox_page() {
         $on = $k === $f;
         echo '<a class="button' . ($on ? ' button-primary' : '') . '" style="margin-left:6px" href="' . esc_url(add_query_arg(array('aud' => $aud, 'f' => $k, 'q' => $q), $base)) . '">' . esc_html($g[0]) . ' (' . $count($g[1]) . ')</a>';
     }
+    echo ' <a class="button" href="' . esc_url(admin_url('admin-post.php?action=sgb_export&aud=' . $aud . '&f=' . ($f === 'all' ? '' : $f))) . '">⬇️ تصدير Excel</a>';
     echo '</p><form method="get" style="margin:10px 0"><input type="hidden" name="page" value="sgb-outbox"><input type="hidden" name="f" value="' . esc_attr($f) . '"><input type="hidden" name="aud" value="' . esc_attr($aud) . '"><input name="q" value="' . esc_attr($q) . '" placeholder="ابحث برقم أو بنص الرسالة" style="min-width:280px"> <button class="button">بحث</button></form>';
     echo '<table class="widefat striped"><thead><tr><th style="width:150px">الرقم</th><th style="width:150px">النوع</th><th style="width:150px">الوقت / الحالة</th><th>نص الرسالة</th></tr></thead><tbody>';
     if (!$rows) { echo '<tr><td colspan="4">لا توجد رسائل.</td></tr>'; }

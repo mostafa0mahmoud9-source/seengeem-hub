@@ -302,6 +302,23 @@ async function loop(ch, gen) {
   }
 }
 
+
+/* نسخة احتياطية يومية لجلسات واتساب (تحمي من تلف الملفات؛ لا تنقذ جلسة فصلها واتساب نفسه). نحتفظ بآخر نسختين. */
+function backupSessions() {
+  try {
+    const root = path.join(path.dirname(sessDir), 'wa-sessions-backup');
+    const stamp = new Date().toISOString().slice(0, 10);
+    const dst = path.join(root, stamp);
+    if (!fs.existsSync(sessDir) || fs.existsSync(dst)) { return; }
+    // لا ننسخ إلا الجلسات المتصلة (حتى لا نحفظ جلسة تالفة)
+    if (!CHANNELS.some(ch => S[ch] && S[ch].state === 'ready')) { return; }
+    fs.mkdirSync(root, { recursive: true });
+    fs.cpSync(sessDir, dst, { recursive: true });
+    const old = fs.readdirSync(root).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+    while (old.length > 2) { try { fs.rmSync(path.join(root, old.shift()), { recursive: true, force: true }); } catch (e) { /* ignore */ } }
+    wlog('session backup ' + stamp);
+  } catch (e) { wlog('backup fail ' + (e && e.message)); }
+}
 function init(opts) {
   onChange = opts.onChange || onChange;
   cfgPath = path.join(app.getPath('userData'), 'wa-config.json');
@@ -309,6 +326,7 @@ function init(opts) {
   load();
   CHANNELS.forEach(ch => { S[ch] = { state: 'idle', qr: null, phone: '', error: '' }; });
   started = true;
+  setTimeout(backupSessions, 10 * 60000); setInterval(backupSessions, 6 * 3600000);
   CHANNELS.forEach((ch, i) => setTimeout(() => startChannel(ch), 3000 + i * 40000)); // الـ QR يظهر حتى قبل ربط الموقع
   setInterval(() => CHANNELS.forEach(ch => { if (S[ch] && S[ch].state !== 'idle') report(ch); }), 60000);
   // أوامر من صفحة ووردبريس (إعادة توليد الكود / فصل الرقم)

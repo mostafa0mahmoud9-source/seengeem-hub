@@ -2,13 +2,13 @@
 /**
  * Plugin Name: SeenGeem WhatsApp Bridge
  * Description: جسر واتساب لمساعد سين جيم: رقمان (طلاب وأولياء أمور / مدرسين ومتابعة)، Cloud API رسمي + بوابة QR احتياطية، طابور رسائل، تتبع التسليم، وواجهة API للتطبيقات.
- * Version: 2.9.11
+ * Version: 2.10.0
  * Author: SeenGeem
  * Text Domain: sgb
  */
 if (!defined('ABSPATH')) { exit; }
 
-define('SGB_VER', '2.9.11');
+define('SGB_VER', '2.10.0');
 define('SGB_OPT', 'sgb_settings');
 
 /* ───────────── الإعدادات ───────────── */
@@ -139,6 +139,7 @@ function sgb_enqueue($channel, $phone, $body, $args = array()) {
     $p = sgb_phone($phone);
     if (!$p) { return new WP_Error('bad_phone', 'رقم غير صالح'); }
     if (sgb_is_optout($p)) { return new WP_Error('optout', 'العميل طلب إيقاف الرسائل'); }
+    if (function_exists('sgb_phone_fake') && sgb_phone_fake($p) && (!isset($args['rule']) || $args['rule'] !== 'test')) { return new WP_Error('fake_phone', 'رقم وهمي أو غير صالح'); }
     if ($channel === 'staff' && function_exists('sgb_staff_block_reason')) {
         $why = sgb_staff_block_reason($p, isset($args['rule']) ? sanitize_key($args['rule']) : '');
         if ($why !== '') { return new WP_Error('staff_blocked', $why); }
@@ -330,6 +331,9 @@ add_action('rest_api_init', function () {
         if ($q !== '') { $w[] = '(to_phone LIKE %s OR body LIKE %s)'; $a[] = '%' . $wpdb->esc_like($q) . '%'; $a[] = '%' . $wpdb->esc_like($q) . '%'; }
         $rk = sanitize_key((string) $req->get_param('rule'));
         if ($rk !== '') { $w[] = 'rule_key=%s'; $a[] = $rk; }
+        $fr = (string) $req->get_param('from'); $to = (string) $req->get_param('to');
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $fr)) { $w[] = 'created>=%d'; $a[] = (new DateTime($fr . ' 00:00:00', sgb_tz()))->getTimestamp(); }
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) { $w[] = 'created<=%d'; $a[] = (new DateTime($to . ' 23:59:59', sgb_tz()))->getTimestamp(); }
         $before = (int) $req->get_param('before');
         if ($before > 0) { $w[] = 'id<%d'; $a[] = $before; }
         $lim = max(10, min(100, (int) $req->get_param('limit') ?: 40));
@@ -464,6 +468,7 @@ function sgb_stats() {
     $recent = $wpdb->get_results("SELECT id,channel,to_phone,body,rule_key,status,error,created FROM $t ORDER BY id DESC LIMIT 60", ARRAY_A);
     foreach ($recent as &$r) { $r['to_phone'] = sgb_mask($r['to_phone']); }
     $inc = $wpdb->get_results("SELECT channel,from_phone,body,created FROM {$wpdb->prefix}sgb_incoming ORDER BY id DESC LIMIT 30", ARRAY_A);
+    foreach ($inc as &$ic) { $ic['kind'] = function_exists('sgb_reply_kind') ? sgb_reply_kind($ic['body']) : 'question'; } unset($ic);
     foreach ($inc as &$r) { $r['from_phone'] = sgb_mask($r['from_phone']); }
     $s = sgb_settings();
     $conn = array();
@@ -531,6 +536,7 @@ function sgb_page() {
 }
 require_once __DIR__ . '/includes/import.php';
 require_once __DIR__ . '/includes/extras.php';
+require_once __DIR__ . '/includes/safety.php';
 require_once __DIR__ . '/includes/messages.php';
 require_once __DIR__ . '/includes/teachers.php';
 require_once __DIR__ . '/includes/journey.php';
