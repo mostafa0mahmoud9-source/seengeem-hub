@@ -2,13 +2,13 @@
 /**
  * Plugin Name: SeenGeem WhatsApp Bridge
  * Description: جسر واتساب لمساعد سين جيم: رقمان (طلاب وأولياء أمور / مدرسين ومتابعة)، Cloud API رسمي + بوابة QR احتياطية، طابور رسائل، تتبع التسليم، وواجهة API للتطبيقات.
- * Version: 2.10.0
+ * Version: 2.10.1
  * Author: SeenGeem
  * Text Domain: sgb
  */
 if (!defined('ABSPATH')) { exit; }
 
-define('SGB_VER', '2.10.0');
+define('SGB_VER', '2.10.1');
 define('SGB_OPT', 'sgb_settings');
 
 /* ───────────── الإعدادات ───────────── */
@@ -145,6 +145,9 @@ function sgb_enqueue($channel, $phone, $body, $args = array()) {
         if ($why !== '') { return new WP_Error('staff_blocked', $why); }
     }
     $t = $wpdb->prefix . 'sgb_outbox';
+    // 2.10.1 ضغط عكسي: لو الطابور أطول من 3 أيام إرسال، نرفض الرسائل قليلة الأهمية بدل ما تتراكم
+    $rk0 = isset($args['rule']) ? sanitize_key($args['rule']) : '';
+    if ($rk0 !== '' && function_exists('sgb_queue_full') && !sgb_rule_exempt($rk0) && sgb_rule_tier($rk0) <= 1 && (int) (isset($args['priority']) ? $args['priority'] : 0) < 2 && sgb_queue_full($channel)) { return new WP_Error('queue_full', 'الطابور مزدحم — الرسائل قليلة الأهمية بتتأجل لحد ما يخف'); }
     // حماية من التكرار (2.8.6): ما لم تكن الرسالة يدوية/تقرير/تجربة
     $rk = isset($args['rule']) ? sanitize_key($args['rule']) : '';
     $exempt = array('manual', 'eng_manual', 'eng_report', 'manager_digest', 'mgr_daily', 'mgr_followup', 'test');

@@ -6,6 +6,49 @@
  */
 if (!defined('ABSPATH')) { exit; }
 
+
+/* ───────── منطق الطابور (2.10.1): أولوية بالأهمية + صلاحية + ضغط عكسي ───────── */
+/** 3 = حرجة (تجديد/اشتراك/تصوير)، 2 = متابعة مهمة، 1 = متابعة عامة، 0 = تفاعل/تشجيع (أقلها أهمية) */
+function sgb_rule_tier($rk) {
+    $rk = (string) $rk;
+    if (in_array($rk, array('success', 'renew_7', 'renew_2', 'expired', 'lead_welcome', 'lead_help', 'lead_offer', 'shoot_24', 'shoot_2', 'teacher_late'), true)) { return 3; }
+    if (strpos($rk, 'jr_') === 0 || strpos($rk, 'tch_') === 0 || in_array($rk, array('quiz_due', 'low_score', 'parent_followup'), true)) { return 2; }
+    if (strpos($rk, 'eng_') === 0 || in_array($rk, array('motivation', 'weekly', 'winback', 'inactive', 'unwatched', 'incomplete'), true)) { return strpos($rk, 'eng_') === 0 || $rk === 'motivation' ? 0 : 1; }
+    return 1;
+}
+/** مدة صلاحية الرسالة الآلية في الطابور بالساعات (بعدها تتلغي لأنها فقدت معناها) */
+function sgb_rule_ttl_hours($rk) {
+    $rk = (string) $rk;
+    if ($rk === 'shoot_2') { return 3; }
+    if ($rk === 'shoot_24') { return 30; }
+    if ($rk === 'renew_2') { return 48; }
+    $t = sgb_rule_tier($rk);
+    return $t === 3 ? 96 : ($t === 2 ? 96 : ($t === 1 ? 72 : 48));
+}
+function sgb_rule_exempt($rk) { return in_array((string) $rk, array('manual', 'eng_manual', 'eng_report', 'manager_digest', 'mgr_daily', 'mgr_followup', 'test'), true); }
+/** إلغاء الرسائل الآلية اللي استنت أكتر من صلاحيتها */
+function sgb_queue_expire() {
+    global $wpdb;
+    $t = $wpdb->prefix . 'sgb_outbox';
+    $n = 0;
+    foreach ((array) $wpdb->get_results("SELECT id,rule_key,created FROM $t WHERE status IN ('queued','qr_pending') AND rule_key IS NOT NULL AND created < " . (time() - 2 * 3600) . ' LIMIT 1500') as $r) {
+        if (sgb_rule_exempt($r->rule_key)) { continue; }
+        if (time() - (int) $r->created > sgb_rule_ttl_hours($r->rule_key) * 3600) {
+            $wpdb->update($t, array('status' => 'cancelled', 'error' => 'انتهت صلاحيتها (اتأخرت في الطابور ومبقاش لها لازمة)'), array('id' => $r->id));
+            $n++;
+        }
+    }
+    return $n;
+}
+add_action('sgb_cron', function () { if (!get_transient('sgb_exp_run')) { set_transient('sgb_exp_run', 1, 300); sgb_queue_expire(); } }, 41);
+/** هل الطابور مزدحم لدرجة نرفض معها الرسائل قليلة الأهمية؟ (أكتر من 3 أيام إرسال) */
+function sgb_queue_full($ch) {
+    global $wpdb;
+    static $c = array();
+    if (!isset($c[$ch])) { $c[$ch] = (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->prefix}sgb_outbox WHERE channel=%s AND status IN ('queued','qr_pending')", $ch)); }
+    return $c[$ch] >= 3 * max(20, sgb_qr_cap($ch));
+}
+
 /* ───────── أرقام وهمية / غير صالحة ───────── */
 function sgb_phone_fake($p) {
     $p = (string) $p;

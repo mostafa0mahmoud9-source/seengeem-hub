@@ -139,10 +139,13 @@ function sgb_pull($req) {
     $left = max(0, sgb_qr_cap($ch) - $done);
     $minp = sgb_in_quiet_hours() ? 1 : -1000;   // كانت 0 فتُهمل الرسائل ذات الأولوية السالبة (الجماعية) ولا تُسحب أبدًا
     $rows = $wpdb->get_results($wpdb->prepare(
-        "SELECT id,to_phone,body,priority,rule_key FROM $t WHERE status='qr_pending' AND channel=%s AND priority>=%d AND (priority>=2 OR %d>0) ORDER BY priority DESC, id ASC LIMIT 40", $ch, $minp, $left));
+        "SELECT id,to_phone,body,priority,rule_key FROM $t WHERE status='qr_pending' AND channel=%s AND priority>=%d AND (priority>=2 OR %d>0) ORDER BY priority DESC, id ASC LIMIT 400", $ch, $minp, $left));
+    // 2.10.1: ترتيب بالأهمية: الأولوية، ثم نوع الرسالة (حرجة قبل التشجيع)، ثم الأقدم؛ والمعروفين قبل الجدد داخل أول 60
+    usort($rows, function ($a, $b) { if ((int) $a->priority !== (int) $b->priority) { return (int) $b->priority - (int) $a->priority; } $ta = sgb_rule_tier($a->rule_key); $tb = sgb_rule_tier($b->rule_key); if ($ta !== $tb) { return $tb - $ta; } return (int) $a->id - (int) $b->id; });
+    $rows = array_slice($rows, 0, 60);
     foreach ($rows as $k => $r) { if (sgb_phone_fake($r->to_phone)) { $wpdb->update($t, array('status' => 'cancelled', 'error' => 'رقم وهمي أو غير صالح'), array('id' => $r->id)); unset($rows[$k]); } }
     $kn = array(); foreach ($rows as $r) { $kn[$r->id] = sgb_known_contact($r->to_phone) ? 1 : 0; }
-    usort($rows, function ($a, $b) use ($kn) { if ((int) $a->priority !== (int) $b->priority) { return (int) $b->priority - (int) $a->priority; } if ($kn[$a->id] !== $kn[$b->id]) { return $kn[$b->id] - $kn[$a->id]; } return (int) $a->id - (int) $b->id; });
+    usort($rows, function ($a, $b) use ($kn) { if ((int) $a->priority !== (int) $b->priority) { return (int) $b->priority - (int) $a->priority; } $ta = sgb_rule_tier($a->rule_key); $tb = sgb_rule_tier($b->rule_key); if ($ta !== $tb) { return $tb - $ta; } if ($kn[$a->id] !== $kn[$b->id]) { return $kn[$b->id] - $kn[$a->id]; } return (int) $a->id - (int) $b->id; });
     $out = array(); $n = 0; $picked = array();
     foreach ($rows as $r) {
         if (count($out) >= 1) { break; }
