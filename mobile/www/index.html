@@ -271,8 +271,10 @@ function renderHealth(){var c=$('healthcard');if(!c||!HL)return;var h='<h3>🛡�
      '<small>الساعة دي: '+x.hour[0]+' / '+x.hour[1]+'</small>'+bar(x.hour[0],x.hour[1])+'<small>النهارده: '+x.day[0]+' / '+x.day[1]+'</small>'+bar(x.day[0],x.day[1])+'<small>أرقام جديدة النهارده: '+x.new[0]+' / '+x.new[1]+'</small>'+bar(x.new[0],x.new[1])+
      '<div>منتظر: <b>'+x.queue+'</b>'+(x.queue?' · يخلص تقريبًا في '+x.eta_days+' يوم':'')+'</div>'+
      x.warnings.map(function(w){return '<div class="bad" style="font-size:13px">• '+esc(w)+'</div>'}).join('')+'</div>'});
+  h+='<div class="row" style="border:0"><span>الطابور<br><small class="muted">إلغاء كل الرسائل المنتظرة والبدء من جديد</small></span><button class="btn" onclick="clearQueue()">🗑 مسح الطابور</button></div>';
   h+='<div class="row" style="border:0"><span>تقرير يومي للمدير على واتساب'+(HL.alert_phone?'':'<br><small class="bad">اكتب رقم الإدارة في «التقارير» عشان يشتغل</small>')+'</span><button class="btn alt" onclick="dayrep('+(HL.dayrep?0:1)+')">'+(HL.dayrep?'إيقاف':'تشغيل')+'</button></div><button class="btn alt" onclick="dayrepNow()">ابعت التقرير دلوقتي</button>';
   c.innerHTML=h}
+function clearQueue(){if(!confirm('إلغاء كل الرسائل المنتظرة في الطابور؟ (اللي اتبعت مش هيتأثر)'))return;post('queue-clear').then(function(r){toast('اتلغى '+r.cancelled+' رسالة');load();loadHealth()}).catch(function(e){toast(fmtErr(e))})}
 function dayrep(on){post('dayrep',{on:on}).then(function(){toast('تم');loadHealth()}).catch(function(e){toast(fmtErr(e))})}
 function dayrepNow(){post('dayrep',{now:1}).then(function(r){toast(r.ok?'اتضاف التقرير للطابور':'اكتب رقم الإدارة الأول')}).catch(function(e){toast(fmtErr(e))})}
 function fillRuleSel(){var e=$('qrule');if(!e||e.dataset.f)return;e.dataset.f=1;Object.keys(RULE).forEach(function(k){var o=document.createElement('option');o.value=k;o.textContent=RULE[k];e.appendChild(o)})}

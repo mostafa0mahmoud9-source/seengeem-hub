@@ -303,3 +303,20 @@ add_action('rest_api_init', function () {
         return array('csv' => sgb_export_csv($req->get_params()));
     }));
 });
+
+
+/** 2.10.3: مسح كل الرسائل المنتظرة (لا يمسّ ما أُرسل ولا ما هو «جاري الإرسال»). الرسائل الملغاة لا تعود تلقائيًا (نفس مفتاح منع التكرار). */
+function sgb_queue_clear($reason = 'أُلغيت: إعادة ضبط الطابور') {
+    global $wpdb;
+    $t = $wpdb->prefix . 'sgb_outbox';
+    return (int) $wpdb->query($wpdb->prepare("UPDATE $t SET status='cancelled', error=%s WHERE status IN ('queued','qr_pending')", $reason));
+}
+add_action('init', function () {
+    if (get_option('sgb_qreset_2103')) { return; }
+    update_option('sgb_qreset_2103', sgb_queue_clear('أُلغيت: إعادة بدء نظيفة بعد تحديث الإرسال الآمن'), false);
+});
+add_action('rest_api_init', function () {
+    register_rest_route('sgb/v1', '/queue-clear', array('methods' => 'POST', 'permission_callback' => 'sgb_auth', 'callback' => function () {
+        return array('ok' => true, 'cancelled' => sgb_queue_clear('أُلغيت يدويًا: مسح الطابور'));
+    }));
+});
