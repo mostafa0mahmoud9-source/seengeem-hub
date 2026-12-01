@@ -104,10 +104,10 @@ const PHASES = [
 
 /* 2.9.11 إرسال آمن شبيه بالبشر: كتابة بطول يناسب الرسالة، وفواصل عشوائية طويلة، وراحات، وتوقف عند أي تحذير */
 const SAFE_PHASES = [
-  { upto: 7,  delay: [60, 150], every: [4, 7],  rest: [600, 1200] },
-  { upto: 14, delay: [45, 120], every: [5, 8],  rest: [480, 900] },
-  { upto: 30, delay: [40, 100], every: [6, 10], rest: [420, 800] },
-  { upto: 1e9, delay: [35, 90], every: [7, 12], rest: [360, 700] },
+  { upto: 7,  delay: [120, 240], every: [3, 5],  rest: [900, 1500] },
+  { upto: 14, delay: [100, 210], every: [4, 6],  rest: [780, 1200] },
+  { upto: 30, delay: [90, 200], every: [5, 8],  rest: [600, 1000] },
+  { upto: 1e9, delay: [80, 180], every: [6, 9], rest: [540, 900] },
 ];
 function safeDelayMs(ph, fails) {
   let ms = rnd(ph.delay[0], ph.delay[1]) * 1000 * (fails >= 2 ? 2 : 1);
@@ -166,6 +166,17 @@ async function startChannel(ch) {
     RT[ch].client = sock;
     sock.ev.on('creds.update', saveCreds);
     // الردود الواردة: الموقع يتجاهلها طالما الكمبيوتر شغّال (لا تكرار)
+    sock.ev.on('messages.update', async ups => {
+      try {
+        const items = [];
+        for (const u of ups || []) {
+          if (!u || !u.key || !u.key.fromMe || !u.update) continue;
+          const st = Number(u.update.status);
+          if (st >= 3 && u.key.id) items.push({ wa_id: u.key.id, status: st >= 4 ? 'read' : 'delivered' });
+        }
+        if (items.length) await api('ack-status', { method: 'POST', body: JSON.stringify({ src: 'mobile', items }) });
+      } catch (e) { /* ignore */ }
+    });
     sock.ev.on('messages.upsert', async ev => {
       try {
         if (ev.type !== 'notify') return;
@@ -273,10 +284,10 @@ async function loop(ch, gen) {
           if (!RT[ch] || RT[ch].gen !== gen || !RT[ch].client) return;
           const sock = RT[ch].client, ph = phaseOf(ch);
           try {
-            const res = await sock.onWhatsApp(digits(it.to_phone)); const hit = res && res[0];
-            if (!hit || !hit.exists) throw new Error('الرقم غير مسجل على واتساب');
-            await humanType(sock, hit.jid, it.body);
-            const msg = await sock.sendMessage(hit.jid, { text: it.body });
+            let jid = digits(it.to_phone) + '@s.whatsapp.net';
+            if (!it.known) { const res = await sock.onWhatsApp(digits(it.to_phone)); const hit = res && res[0]; if (!hit || !hit.exists) throw new Error('الرقم غير مسجل على واتساب'); jid = hit.jid; }
+            await humanType(sock, jid, it.body);
+            const msg = await sock.sendMessage(jid, { text: it.body });
             sentRun++; fails = 0; ledgerAdd(it); rememberSent(msg);
             await ackSent(it.id, msg && msg.key && msg.key.id);
           } catch (e) {

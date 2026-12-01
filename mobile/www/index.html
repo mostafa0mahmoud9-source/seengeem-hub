@@ -219,7 +219,7 @@ function renderBanner(){var b='';
     else if(R.import.mode!=='auto')b=banner('warn','⏸ الإرسال التلقائي متوقف','تشغيله',"impSet({mode:'auto'})");
     else if(unl.length)b=banner('warn','📵 واتساب غير مربوط: من الصفحة الرئيسية امسح كود QR (بتعملها مرة واحدة)');
     else if(D.quiet_now)b=banner('info','🌙 ساعات الهدوء: الإرسال يكمّل الصبح');
-    else b=banner('ok','✅ كل شيء شغّال');}
+    else b=banner('ok','✅ كل شيء شغّال','⏹ إيقاف الإرسال فورًا','pauseSend()');}
   if(OTA_MIN)b=banner('warn','🔄 يلزم تحديث كامل للتطبيق (إصدار '+esc(OTA_MIN)+') — التحديثات الصغيرة بعده تلقائية','تحميل التحديث',"window.open('https://github.com/mostafa0mahmoud9-source/seengeem-hub/releases/latest/download/SeenGeem-Assistant.apk','_system')")+b;
   $('banner').innerHTML=b}
 
@@ -361,6 +361,7 @@ function renderReports(){if(!R){return}renderProt();if(!window.__imp){window.__i
   var g={};R.by_rule.forEach(function(r){var o=g[r.rule_key]=g[r.rule_key]||{ok:0,bad:0,w:0},n=+r.n;if(['sent','delivered','read'].indexOf(r.status)>=0)o.ok+=n;else if(r.status==='failed')o.bad+=n;else o.w+=n});
   $('rules').innerHTML=Object.keys(g).map(function(k){var o=g[k];return '<div class="row"><span>'+esc(RULE[k]||k)+'</span><span><span class="ok">'+o.ok+' أُرسلت</span> · <span class="bad">'+o.bad+' فشلت</span> · '+o.w+' منتظرة</span></div>'}).join('')||'<p class="muted">لا توجد بيانات</p>'}
 
+function pauseSend(){if(!confirm('إيقاف كل الإرسال لمدة 24 ساعة؟'))return;post('pause',{hours:24}).then(function(){toast('تم إيقاف الإرسال 24 ساعة');load()}).catch(function(e){toast(fmtErr(e))})}
 function resumeSend(){post('resume').then(function(){toast('تم استئناف الإرسال');load()}).catch(function(e){toast(fmtErr(e))})}
 function toggleWarm(on){post('warmup',{on:on}).then(function(){load()}).catch(function(e){toast(fmtErr(e))})}
 function saveDigest(en){post('digest',{enabled:en,phone:$('dph').value||undefined}).then(function(){toast('تم الحفظ');load()}).catch(function(e){toast(fmtErr(e))})}
