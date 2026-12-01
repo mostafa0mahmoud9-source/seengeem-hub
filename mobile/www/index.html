@@ -453,7 +453,7 @@ function checkApk(){
     else{u.style.display='none'}}).catch(function(){})}
 (function init(){
   $('url').value=S.url;$('key').value=S.key;
-  try{var nv0=lsGet('sgb_native');if(nv0)$('ver').textContent='v'+nv0+(window.sgDesktop?' · كمبيوتر':' · موبايل')}catch(e){}
+  try{var nv0=lsGet('sgb_native');if(nv0)$('ver').textContent='v'+nv0+(window.sgDesktop?' · كمبيوتر':' · موبايل');fetch(PAGES+'ota/ota.json?_t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){if(j&&j.rev)$('ver').textContent+=' · تحديث '+String(j.rev).slice(2,10)}).catch(function(){})}catch(e){}
   function applySetup(code){var c=parseCode(code);if(c){S.url=c.u;S.key=c.k;lsSet('sgb_url',S.url);lsSet('sgb_key',S.key);$('url').value=S.url;$('key').value=S.key;toast('تم ربط البرنامج بالموقع ✅');pushCfg();load()}}
   if(window.sgDesktop&&window.sgDesktop.getSetup){window.sgDesktop.onSetup(applySetup);window.sgDesktop.getSetup().then(function(c){if(c)applySetup(c)})}
   if(window.sgDesktop){window.sgDesktop.onState(function(s){DS=s;renderHome()});window.sgDesktop.getState().then(function(s){DS=s;renderHome()})}
