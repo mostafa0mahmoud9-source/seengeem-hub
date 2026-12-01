@@ -2,13 +2,13 @@
 /**
  * Plugin Name: SeenGeem WhatsApp Bridge
  * Description: جسر واتساب لمساعد سين جيم: رقمان (طلاب وأولياء أمور / مدرسين ومتابعة)، Cloud API رسمي + بوابة QR احتياطية، طابور رسائل، تتبع التسليم، وواجهة API للتطبيقات.
- * Version: 2.10.3
+ * Version: 2.10.4
  * Author: SeenGeem
  * Text Domain: sgb
  */
 if (!defined('ABSPATH')) { exit; }
 
-define('SGB_VER', '2.10.3');
+define('SGB_VER', '2.10.4');
 define('SGB_OPT', 'sgb_settings');
 
 /* ───────────── الإعدادات ───────────── */
@@ -148,6 +148,11 @@ function sgb_enqueue($channel, $phone, $body, $args = array()) {
     // 2.10.1 ضغط عكسي: لو الطابور أطول من 3 أيام إرسال، نرفض الرسائل قليلة الأهمية بدل ما تتراكم
     $rk0 = isset($args['rule']) ? sanitize_key($args['rule']) : '';
     if ($rk0 !== '' && function_exists('sgb_queue_full') && !sgb_rule_exempt($rk0) && sgb_rule_tier($rk0) <= 1 && (int) (isset($args['priority']) ? $args['priority'] : 0) < 2 && sgb_queue_full($channel)) { return new WP_Error('queue_full', 'الطابور مزدحم — الرسائل قليلة الأهمية بتتأجل لحد ما يخف'); }
+    // 2.10.4: رسالة آلية واحدة منتظرة لكل رقم في نفس الوقت (إلا الحرجة والأولوية العالية واليدوية)
+    if ($rk0 !== '' && !sgb_rule_exempt($rk0) && empty($args['allow_repeat']) && sgb_rule_tier($rk0) < 3 && (int) (isset($args['priority']) ? $args['priority'] : 0) < 2
+        && $wpdb->get_var($wpdb->prepare("SELECT id FROM $t WHERE to_phone=%s AND status IN ('queued','qr_pending','sending') AND rule_key IS NOT NULL AND rule_key NOT IN ('manual','eng_manual','eng_report','manager_digest','mgr_daily','mgr_followup','test') LIMIT 1", $p))) {
+        return new WP_Error('pending_exists', 'عند هذا الرقم رسالة آلية منتظرة بالفعل (لا نرسل أكثر من رسالة آلية في نفس الوقت)', array('status' => 409));
+    }
     // حماية من التكرار (2.8.6): ما لم تكن الرسالة يدوية/تقرير/تجربة
     $rk = isset($args['rule']) ? sanitize_key($args['rule']) : '';
     $exempt = array('manual', 'eng_manual', 'eng_report', 'manager_digest', 'mgr_daily', 'mgr_followup', 'test');
@@ -330,6 +335,7 @@ add_action('rest_api_init', function () {
         $w = array(in_array($au, array('students', 'parents', 'staff'), true) && function_exists('sgb_aud_where') ? sgb_aud_where($au) : '1=1'); $a = array();
         if (isset($grp[$f])) { $w[] = 'status IN (' . $grp[$f] . ')'; }
         elseif ($f === 'done') { $w[] = "status IN ('sent','delivered','read')"; }
+        else { $w[] = "status<>'cancelled'"; }   // 2.10.4: الملغاة لا تظهر في السجل إلا بفلتر «ملغاة»
         $q = trim((string) $req->get_param('q'));
         if ($q !== '') { $w[] = '(to_phone LIKE %s OR body LIKE %s)'; $a[] = '%' . $wpdb->esc_like($q) . '%'; $a[] = '%' . $wpdb->esc_like($q) . '%'; }
         $rk = sanitize_key((string) $req->get_param('rule'));
@@ -350,7 +356,7 @@ add_action('rest_api_init', function () {
         $out = array('rows' => $rows, 'more' => $more, 'time' => time());
         if ($before <= 0 && function_exists('sgb_aud_where')) {
             $out['auds'] = array();
-            foreach (array('all', 'students', 'parents', 'staff') as $k) { $out['auds'][$k] = (int) $wpdb->get_var("SELECT COUNT(*) FROM $t WHERE " . sgb_aud_where($k)); }
+            foreach (array('all', 'students', 'parents', 'staff') as $k) { $out['auds'][$k] = (int) $wpdb->get_var("SELECT COUNT(*) FROM $t WHERE status<>'cancelled' AND " . sgb_aud_where($k)); }
         }
         return $out;
     }));

@@ -56,6 +56,7 @@ nav{position:fixed;bottom:0;right:0;left:0;background:var(--c);border-top:1px so
 nav button{flex:1;border:0;background:none;color:var(--m);padding:9px 2px;font:inherit;font-size:12px;cursor:pointer}
 nav button span{display:block;font-size:21px}nav button.on{color:var(--p2);font-weight:700}
 .bars{display:flex;gap:6px;align-items:flex-end;height:130px}.bars div{flex:1;text-align:center;font-size:11px}.bars i{display:block;background:var(--p2);border-radius:6px 6px 0 0;min-height:2px}
+details.card{border:0;padding:14px 16px}details.card>summary{font-size:17px}details.card[open]>summary{margin-bottom:10px}
 details{border-bottom:1px solid var(--line);padding:10px 0}summary{cursor:pointer;font-weight:600}details p{margin:8px 0 0;color:var(--m);line-height:1.8}
 iframe{width:100%;height:75vh;border:0;border-radius:12px;background:#fff}
 #toast{position:fixed;bottom:90px;right:50%;transform:translateX(50%);background:#222;color:#fff;padding:10px 18px;border-radius:20px;display:none;z-index:30}
@@ -73,15 +74,15 @@ iframe{width:100%;height:75vh;border:0;border-radius:12px;background:#fff}
   <div class="card"><h3>أرقام الواتساب</h3><div id="chs"></div></div>
   <div class="card" id="healthcard"></div>
   <div class="card" id="mobcard" style="display:none"></div>
-  <div class="card" id="emg"></div>
 </section>
 
 <section id="v-msgs">
   <div class="chips" id="mv" style="margin-bottom:10px">
     <button class="chip on" data-m="log" onclick="setMV('log')">السجل</button>
-    <button class="chip" data-m="q" onclick="setMV('q')">✏️ منتظرة (تعديل لمرة واحدة)</button>
-    <button class="chip" data-m="r" onclick="setMV('r')">📝 أنواع الرسائل (تعديل دائم)</button>
-    <button class="chip" data-m="s" onclick="setMV('s')">📅 إرسال مجدول</button>
+    <button class="chip" data-m="i" onclick="setMV('i')">💬 الردود</button>
+    <button class="chip" data-m="q" onclick="setMV('q')">✏️ المنتظرة</button>
+    <button class="chip" data-m="s" onclick="setMV('s')">📅 مجدول</button>
+    <button class="chip" data-m="r" onclick="setMV('r')">📝 النصوص</button>
   </div>
   <div id="mlog">
     <div class="card">
@@ -89,18 +90,19 @@ iframe{width:100%;height:75vh;border:0;border-radius:12px;background:#fff}
       <div class="chips" id="achips" style="margin-bottom:6px"></div>
       <div class="chips" id="chips"></div>
       <input id="q" placeholder="ابحث برقم أو بنص الرسالة..." oninput="msearch()">
-      <div class="row" style="gap:6px;flex-wrap:wrap;border:0;padding:4px 0"><select id="qrule" style="width:auto;margin:0" onchange="msearch()"><option value="">كل الأنواع</option></select>
+      <details style="border:0;padding:0 0 8px"><summary class="muted">تصفية متقدمة وتصدير</summary><div class="row" style="gap:6px;flex-wrap:wrap;border:0;padding:4px 0"><select id="qrule" style="width:auto;margin:0" onchange="msearch()"><option value="">كل الأنواع</option></select>
         <input id="qfrom" type="date" style="width:auto;margin:0" onchange="msearch()"><input id="qto" type="date" style="width:auto;margin:0" onchange="msearch()">
-        <button class="btn alt" style="margin:0" onclick="exportCsv()">⬇️ تصدير Excel</button></div>
+        <button class="btn alt" style="margin:0" onclick="exportCsv()">⬇️ تصدير Excel</button></div></details>
       <div id="mlist"></div>
     </div>
-    <button class="btn alt" onclick="retryAll()">🔁 إعادة محاولة الرسائل الفاشلة</button>
+    <button class="btn alt" onclick="retryAll()">🔁 إعادة الفاشلة</button> <button class="btn alt" onclick="purgeDupes()">🧹 تنظيف الملغاة المكررة</button>
   </div>
   <div id="mph" style="display:none"></div>
   <div id="ms" style="display:none"><div class="card"><h3>📅 إرسال رسالة مجدولة</h3><p class="muted">اكتب رسالة لفئة وحدد وقتها. بتتوزع تلقائيًا على أيام بحسب حدود الأمان. استخدم <code>{name}</code> لاسم المستلم، و<code>{أهلًا|مرحبًا}</code> لتنويع الصيغ.</p>
     <div class="chips" id="sa"></div><input id="sg" placeholder="الصفوف (اختياري) مفصولة بفاصلة، سيبها فاضية لكل الصفوف"><label>وقت الإرسال</label><input id="sw" type="datetime-local">
     <textarea id="st" rows="4" placeholder="نص الرسالة"></textarea><button class="btn" onclick="schedAdd()">جدولة</button></div>
     <div class="card"><h3>الرسائل المجدولة</h3><div id="sl"></div></div></div>
+  <div id="mi" style="display:none"><div class="card"><h3>الردود الواردة</h3><div id="ilist"></div></div></div>
   <div id="mq" style="display:none"><div class="card"><h3>الرسائل المنتظرة <span id="qcnt"></span></h3><p class="muted">عدّل نص رسالة قبل ما تتبعت، أو ألغِها. التعديل هنا على الرسالة دي بس.</p><div id="qlist"></div></div></div>
   <div id="mr" style="display:none"><div class="card"><h3>أنواع الرسائل</h3><p class="muted">عدّل نص أي نوع بشكل دائم (يسري على الرسائل الجاية)، أو أوقف النوع كله. استخدم المتغيرات بين أقواس مثل {name}.</p><div id="rlist"></div></div></div>
 </section>
@@ -114,15 +116,14 @@ iframe{width:100%;height:75vh;border:0;border-radius:12px;background:#fff}
   <div class="card"><h3>معاينة رسائل اليوم</h3><div id="tplan"></div>
     <button class="btn" onclick="teachRun(0)">📤 إرسال التنبيهات الآن</button></div>
   <div class="card"><h3>الإعدادات</h3><div id="tcfg"></div></div>
-  <div class="card"><h3>مين بيستلم إيه؟</h3>
+  <details class="card"><summary>مين بيستلم إيه؟</summary>
     <div class="row"><span><b>الطالب</b></span><span class="muted">تذكير بالدروس والامتحانات والتجديد (من المساعد)</span></div>
     <div class="row"><span><b>ولي الأمر</b></span><span class="muted">متابعة ابنه وتقرير أسبوعي</span></div>
     <div class="row"><span><b>المدرس</b></span><span class="muted">غياب، تأخر دروس، أسئلة بلا رد، واجبات، مسودات، مواعيد التصوير</span></div>
     <div class="row"><span><b>المتابع</b></span><span class="muted">المدرسون المتأخرون بشكل حرج</span></div>
-    <div class="row"><span><b>المدير</b></span><span class="muted">ملخص يومي لكل المدرسين + ملخص أسبوعي</span></div></div>
+    <div class="row"><span><b>المدير</b></span><span class="muted">ملخص يومي لكل المدرسين + ملخص أسبوعي</span></div></details>
 </section>
 
-<section id="v-replies"><div class="card"><h3>الردود الواردة</h3><div id="ilist"></div></div></section>
 
 <section id="v-reports">
   <div class="card" id="imp"></div>
@@ -134,11 +135,11 @@ iframe{width:100%;height:75vh;border:0;border-radius:12px;background:#fff}
 </section>
 
 <section id="v-tools">
-  <div class="card"><h3>📨 إرسال رسالة تجربة</h3>
+  <details class="card"><summary>📨 إرسال رسالة تجربة</summary>
     <label>إلى</label><select id="tch"><option value="students">رقم الطلاب وأولياء الأمور</option><option value="staff">رقم المدرسين والمتابعة</option></select>
     <label>رقم الموبايل</label><input id="tph" inputmode="tel" placeholder="01012345678">
     <label>الرسالة</label><textarea id="tbd" rows="3">رسالة تجربة من مساعد سين جيم 💜</textarea>
-    <button class="btn" onclick="sendTest()">إرسال</button> <span id="tres"></span></div>
+    <button class="btn" onclick="sendTest()">إرسال</button> <span id="tres"></span></details>
   <div class="card" id="engcard" style="display:none"><h3>📲 الإرسال من الموبايل (احتياطي)</h3>
     <p class="muted">لو الكمبيوتر وقف أكتر من 10 دقايق، الموبايل يكمل الإرسال تلقائيًا. تربط الأرقام فيه مرة واحدة.</p>
     <button class="btn" onclick="openEngine()">فتح محرك الموبايل</button></div>
@@ -149,7 +150,7 @@ iframe{width:100%;height:75vh;border:0;border-radius:12px;background:#fff}
     <label>مفتاح الربط</label><input id="key" type="password" autocomplete="off"></details>
     <button class="btn" onclick="saveCfg()">حفظ واتصال</button> <span id="cres"></span>
     <p class="muted">المفتاح موجود في ووردبريس ← واتساب المساعد. بيتخزّن على جهازك فقط.</p></div>
-  <div class="card"><h3>🧩 المساعد القديم (القواعد)</h3><button class="btn alt" onclick="openAssistant()">فتح لوحة المساعد</button><div id="asw"></div></div>
+  <details class="card"><summary>🧩 المساعد القديم (القواعد)</summary><button class="btn alt" onclick="openAssistant()">فتح لوحة المساعد</button><div id="asw"></div></details>
   <div class="card"><h3>❓ مساعدة</h3>
     <details><summary>ليه الرسائل مش بتتبعت؟</summary><p>غالبًا واحد من ثلاثة: رقم الواتساب لسه غير مربوط، أو الإرسال التلقائي متوقف، أو لسه موعد الرسالة ما جاش (المساعد بيبعت من الساعة 10 صباحًا لـ 10 مساءً). تابع «خطوات التشغيل» في الصفحة الرئيسية.</p></details>
     <details><summary>إيه معنى حالات الرسائل؟</summary><p>بالانتظار / في الطابور: تنتظر دورها وهتتبعت تدريجيًا بحسب حدود الأمان (رسائل قليلة في الساعة). أُرسلت: خرجت من عندنا. وصلت: وصلت لموبايل الشخص. قُرئت: فتحها. فشلت: لم تُرسل (سبب الفشل مكتوب تحتها).</p></details>
@@ -162,7 +163,6 @@ iframe{width:100%;height:75vh;border:0;border-radius:12px;background:#fff}
   <button data-t="home" class="on"><span>🏠</span>الرئيسية</button>
   <button data-t="msgs"><span>✉️</span>الرسائل</button>
   <button data-t="teach"><span>👨‍🏫</span>المدرسين</button>
-  <button data-t="replies"><span>💬</span>الردود</button>
   <button data-t="reports"><span>📊</span>التقارير</button>
   <button data-t="tools"><span>⚙️</span>المزيد</button>
 </nav>
@@ -265,7 +265,7 @@ function renderMob(){var c=$('mobcard');if(!c)return;if(!nodeP()){c.style.displa
 var HL=null,SCH=null,SAUD={students:1};
 function loadHealth(){if(!S.url||!S.key)return;api('health').then(function(j){HL=j;renderHealth()}).catch(function(){})}
 function bar(a,b){var p=b?Math.min(100,Math.round(a*100/b)):0;return '<div style="background:rgba(255,255,255,.08);border-radius:6px;height:8px;margin:3px 0 6px"><i style="display:block;height:8px;border-radius:6px;width:'+p+'%;background:'+(p>=100?'#f87171':(p>=70?'#fbbf24':'#4ade80'))+'"></i></div>'}
-function renderHealth(){var c=$('healthcard');if(!c||!HL)return;var h='<h3>🛡️ صحة الأرقام</h3>';
+function renderHealth(){var c=$('healthcard');if(!c||!HL)return;var lv=['students','staff'].map(function(k){return HL.health[k]?HL.health[k].level:'ok'}),anyW=lv.some(function(l){return l!=='ok'});var h='<details'+(anyW?' open':'')+' style="border:0;padding:0"><summary style="font-weight:700;font-size:17px">🛡️ صحة الأرقام '+lv.map(function(l){return l==='ok'?'✅':(l==='warn'?'⚠️':'❌')}).join(' ')+'</summary>';
   ['students','staff'].forEach(function(k){var x=HL.health[k];if(!x)return;var ic=x.level==='ok'?'✅':(x.level==='warn'?'⚠️':'❌');
     h+='<div style="margin:8px 0 12px"><b>'+ic+' '+esc(x.label)+'</b><div class="muted" style="font-size:13px">عمر الخط في النظام: '+x.age_days+' يوم · نسبة الفشل: '+x.fail_rate+'%</div>'+
      '<small>الساعة دي: '+x.hour[0]+' / '+x.hour[1]+'</small>'+bar(x.hour[0],x.hour[1])+'<small>النهارده: '+x.day[0]+' / '+x.day[1]+'</small>'+bar(x.day[0],x.day[1])+'<small>أرقام جديدة النهارده: '+x.new[0]+' / '+x.new[1]+'</small>'+bar(x.new[0],x.new[1])+
@@ -273,7 +273,8 @@ function renderHealth(){var c=$('healthcard');if(!c||!HL)return;var h='<h3>🛡�
      x.warnings.map(function(w){return '<div class="bad" style="font-size:13px">• '+esc(w)+'</div>'}).join('')+'</div>'});
   h+='<div class="row" style="border:0"><span>الطابور<br><small class="muted">إلغاء كل الرسائل المنتظرة والبدء من جديد</small></span><button class="btn" onclick="clearQueue()">🗑 مسح الطابور</button></div>';
   h+='<div class="row" style="border:0"><span>تقرير يومي للمدير على واتساب'+(HL.alert_phone?'':'<br><small class="bad">اكتب رقم الإدارة في «التقارير» عشان يشتغل</small>')+'</span><button class="btn alt" onclick="dayrep('+(HL.dayrep?0:1)+')">'+(HL.dayrep?'إيقاف':'تشغيل')+'</button></div><button class="btn alt" onclick="dayrepNow()">ابعت التقرير دلوقتي</button>';
-  c.innerHTML=h}
+  c.innerHTML=h+'</details>'}
+function purgeDupes(){post('purge-cancelled').then(function(r){toast('اتمسح '+r.deleted+' رسالة مكررة');MS.ok=false;load()}).catch(function(e){toast(fmtErr(e))})}
 function clearQueue(){if(!confirm('إلغاء كل الرسائل المنتظرة في الطابور؟ (اللي اتبعت مش هيتأثر)'))return;post('queue-clear').then(function(r){toast('اتلغى '+r.cancelled+' رسالة');load();loadHealth()}).catch(function(e){toast(fmtErr(e))})}
 function dayrep(on){post('dayrep',{on:on}).then(function(){toast('تم');loadHealth()}).catch(function(e){toast(fmtErr(e))})}
 function dayrepNow(){post('dayrep',{now:1}).then(function(r){toast(r.ok?'اتضاف التقرير للطابور':'اكتب رقم الإدارة الأول')}).catch(function(e){toast(fmtErr(e))})}
@@ -297,7 +298,7 @@ try{if(/Android/.test(navigator.userAgent)&&localStorage.getItem('sgb_native')){
 try{if(/Android/.test(navigator.userAgent)&&localStorage.getItem('sgb_native')){var ec=document.getElementById('engcard');if(ec)ec.style.display=''}}catch(e){}
 function dsPair(k){var p=prompt('اكتب رقم واتساب بالصيغة الدولية بدون + (مثال 201001234567)');if(!p)return;window.sgDesktop.pair(k,p).then(function(s){DS=s;renderHome()})}
 function dsDo(a,k){if(a==='logout'&&!confirm('فصل الرقم الحالي؟ هتحتاج تمسح كود جديد.'))return;window.sgDesktop[a](k).then(function(s){DS=s;renderHome()})}
-function renderHome(){if(!D){$('kpis').innerHTML='';$('steps').innerHTML='<p class="muted">اربط التطبيق بالموقع من «المزيد» (رابط الموقع + مفتاح الربط). ويمكنك مسح كود الواتساب من هنا قبل الربط.</p>';if(window.sgDesktop)renderChannels();else $('chs').innerHTML='';$('emg').innerHTML='';return}
+function renderHome(){if(!D){$('kpis').innerHTML='';$('steps').innerHTML='<p class="muted">اربط التطبيق بالموقع من «المزيد» (رابط الموقع + مفتاح الربط). ويمكنك مسح كود الواتساب من هنا قبل الربط.</p>';if(window.sgDesktop)renderChannels();else $('chs').innerHTML='';return}
   var k=[['اتبعت اليوم',D.sent_today],['منتظرة',cnt(['queued','sending','qr_pending'])],['وصلت',cnt(['delivered','read'])],['فشلت',cnt(['failed'])]];
   $('kpis').innerHTML=k.map(function(x){return '<div class="kpi"><b>'+x[0+1]+'</b><span>'+x[0]+'</span></div>'}).join('');
   var sent=cnt(['sent','delivered','read']);
@@ -306,13 +307,14 @@ function renderHome(){if(!D){$('kpis').innerHTML='';$('steps').innerHTML='<p cla
    [connected('staff'),'ربط رقم المدرسين والمتابعة','نفس الخطوة للرقم التاني'],
    [R.import.mode==='auto','تشغيل الإرسال التلقائي','اضغط «تشغيله» في الشريط الأعلى أو من التقارير'],
    [sent>0,'أول رسالة اتبعتت','هتظهر لما يحين موعد أول رسالة']];
+  var allDone=st.every(function(s){return s[0]});$('steps').parentNode.style.display=allDone?'none':'';
   $('steps').innerHTML=st.map(function(s,i){return '<div class="step'+(s[0]?' done':'')+'"><i>'+(s[0]?'✓':(i+1))+'</i><div><b>'+s[1]+'</b>'+(s[0]?'':'<small>'+s[2]+'</small>')+'</div></div>'}).join('');
   renderChannels();
-  $('emg').innerHTML=R.import.mode==='auto'?'<h3>تحكم سريع</h3><button class="btn red" onclick="if(confirm(\'إيقاف كل الإرسال التلقائي؟\'))impSet({mode:\'off\'})">⛔ إيقاف الإرسال فورًا</button>':''}
+}
 
 var AU='all',AN={all:'الكل',students:'🎓 الطلاب',parents:'👪 أولياء الأمور',staff:'👨‍🏫 المدرسين والموظفين'},AL={students:'طالب',parents:'ولي أمر',staff:'مدرس/موظف'};
 function setAU(a){AU=a;loadMsgs(true)}
-var FN={all:'الكل',wait:'منتظرة',done:'أُرسلت (كل المرسل)',ok:'وصلت',bad:'فشلت',skip:'مكررة/ملغاة'};
+var FN={all:'الكل',wait:'منتظرة',done:'أُرسلت',ok:'وصلت',bad:'فشلت',skip:'ملغاة'};
 var MS={rows:[],more:false,busy:false,ok:false},MT=null;
 function setF(f){F=f;loadMsgs(true)}
 function msearch(){clearTimeout(MT);MT=setTimeout(function(){loadMsgs(true)},400)}
@@ -322,7 +324,7 @@ function loadMsgs(reset){if(!S.url||!S.key||MS.busy)return;MS.busy=true;
   api(qs).then(function(j){MS.busy=false;MS.ok=true;MS.rows=reset?j.rows:MS.rows.concat(j.rows);MS.more=j.more;if(j.auds)MS.auds=j.auds;renderMsgs()}).catch(function(e){MS.busy=false;$('mlist').innerHTML='<p class="bad">'+esc(fmtErr(e))+'</p>'})}
 function fmtT(r){var t=r.sent_at&&+r.sent_at?+r.sent_at:+r.created;return new Date(t*1000).toLocaleString('ar-EG',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}
 function toggleMsg(el){var d=el.querySelector('.full');if(d)d.style.display=d.style.display==='block'?'none':'block'}
-function fcount(k){if(!D)return '';var m={all:['queued','sending','qr_pending','sent','delivered','read','failed','cancelled'],wait:['queued','sending','qr_pending'],done:['sent','delivered','read'],ok:['delivered','read'],bad:['failed'],skip:['cancelled']};return ' ('+cnt(m[k])+')'}
+function fcount(k){if(!D)return '';var m={all:['queued','sending','qr_pending','sent','delivered','read','failed'],wait:['queued','sending','qr_pending'],done:['sent','delivered','read'],ok:['delivered','read'],bad:['failed'],skip:['cancelled']};return ' ('+cnt(m[k])+')'}
 function renderMsgs(){$('achips').innerHTML=Object.keys(AN).map(function(k){return '<button class="chip'+(k===AU?' on':'')+'" onclick="setAU(\''+k+'\')">'+AN[k]+(MS.auds?' ('+MS.auds[k]+')':'')+'</button>'}).join('');
   $('chips').innerHTML=Object.keys(FN).map(function(k){return '<button class="chip'+(k===F?' on':'')+'" onclick="setF(\''+k+'\')">'+FN[k]+fcount(k)+'</button>'}).join('');
   if(D&&$('msum'))$('msum').innerHTML='✅ أُرسلت: <b>'+cnt(['sent','delivered','read'])+'</b> &nbsp;·&nbsp; ⏳ منتظرة: <b>'+cnt(['queued','sending','qr_pending'])+'</b> &nbsp;·&nbsp; ❌ فشلت: <b>'+cnt(['failed'])+'</b> &nbsp;·&nbsp; اليوم: <b>'+D.sent_today+'</b>';
@@ -388,7 +390,7 @@ function saveCfg(){var raw=($('code').value||'').trim();
 
 
 var MV='log',QUEUE=[],RULES={};
-function setMV(m){MV=m;if($('mph'))$('mph').style.display='none';['log','q','r','s'].forEach(function(x){var e=$('m'+x);if(e)e.style.display=x===m?'':'none'});
+function setMV(m){MV=m;if($('mph'))$('mph').style.display='none';['log','i','q','r','s'].forEach(function(x){var e=$('m'+x);if(e)e.style.display=x===m?'':'none'});
   document.querySelectorAll('#mv .chip').forEach(function(b){b.classList.toggle('on',b.dataset.m===m)});
   if(m==='q')loadQueue();if(m==='r')loadRules();if(m==='s')loadSched()}
 function loadQueue(){$('qlist').innerHTML='<p class="muted">جاري التحميل...</p>';

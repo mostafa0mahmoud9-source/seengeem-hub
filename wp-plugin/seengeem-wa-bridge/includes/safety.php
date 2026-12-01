@@ -320,3 +320,21 @@ add_action('rest_api_init', function () {
         return array('ok' => true, 'cancelled' => sgb_queue_clear('أُلغيت يدويًا: مسح الطابور'));
     }));
 });
+
+
+/** 2.10.4: حذف الملغاة «المكررة» نهائيًا (الأصل المُرسل يحميها من التكرار). تُشغَّل كل ساعة ويدويًا من زر التنظيف. */
+function sgb_purge_dupes() {
+    global $wpdb;
+    $t = $wpdb->prefix . 'sgb_outbox';
+    return (int) $wpdb->query($wpdb->prepare("DELETE FROM $t WHERE status='cancelled' AND error LIKE %s AND created<%d", 'مكررة%', time() - 3600));
+}
+add_action('init', function () {
+    if (get_transient('sgb_purge_h')) { return; }
+    set_transient('sgb_purge_h', 1, 3600);
+    sgb_purge_dupes();
+});
+add_action('rest_api_init', function () {
+    register_rest_route('sgb/v1', '/purge-cancelled', array('methods' => 'POST', 'permission_callback' => 'sgb_auth', 'callback' => function () {
+        return array('ok' => true, 'deleted' => sgb_purge_dupes());
+    }));
+});
