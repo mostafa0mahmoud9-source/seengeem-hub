@@ -141,7 +141,7 @@ add_action('sgb_cron', function () {
         }
     }
     // 2) تقرير يومي للمدير بعد 9 م بتوقيت القاهرة
-    if ((int) sgb_cairo('G') >= 21 && get_option('sgb_dayrep_last') !== sgb_cairo('Y-m-d') && sgb_alert_phone() && get_option('sgb_dayrep', 1)) {
+    if ((int) sgb_cairo('G') >= 20 && !sgb_in_quiet_hours() && get_option('sgb_dayrep_last') !== sgb_cairo('Y-m-d') && sgb_alert_phone() && get_option('sgb_dayrep', 1)) {
         update_option('sgb_dayrep_last', sgb_cairo('Y-m-d'), false);
         sgb_daily_report();
     }

@@ -2,13 +2,13 @@
 /**
  * Plugin Name: SeenGeem WhatsApp Bridge
  * Description: جسر واتساب لمساعد سين جيم: رقمان (طلاب وأولياء أمور / مدرسين ومتابعة)، Cloud API رسمي + بوابة QR احتياطية، طابور رسائل، تتبع التسليم، وواجهة API للتطبيقات.
- * Version: 2.10.4
+ * Version: 2.10.5
  * Author: SeenGeem
  * Text Domain: sgb
  */
 if (!defined('ABSPATH')) { exit; }
 
-define('SGB_VER', '2.10.4');
+define('SGB_VER', '2.10.5');
 define('SGB_OPT', 'sgb_settings');
 
 /* ───────────── الإعدادات ───────────── */
@@ -120,7 +120,12 @@ function sgb_render($text, $vars) {
 /** توقيت القاهرة دائمًا (موقعك مضبوط على UTC، فنحسب الساعات هنا بتوقيت مصر). */
 function sgb_tz() { return new DateTimeZone('Africa/Cairo'); }
 function sgb_cairo($f, $ts = null) { return wp_date($f, $ts, sgb_tz()); }
+/** 2.10.5: نافذة الإرسال ثابتة من 8 ص إلى 9 م بتوقيت القاهرة (ننهي السحب 8:45 م ليكتمل الإرسال قبل 9). لا استثناءات لأي أولوية. */
 function sgb_in_quiet_hours() {
+    $m = (int) sgb_cairo('G') * 60 + (int) sgb_cairo('i');
+    return $m < 8 * 60 || $m >= 20 * 60 + 45;
+}
+function sgb_in_quiet_hours_legacy() {
     $s = sgb_settings();
     $h = (int) sgb_cairo('G');
     $a = (int) $s['quiet_start']; $b = (int) $s['quiet_end'];
@@ -240,7 +245,7 @@ function sgb_process_queue() {
     $rows = $wpdb->get_results($wpdb->prepare(
         "SELECT * FROM $t WHERE status='queued' AND next_try<=%d ORDER BY priority DESC, id ASC LIMIT 25", time()));
     foreach ($rows as $row) {
-        if ($quiet && (int) $row->priority < 1) { continue; }
+        if ($quiet) { continue; }
         $cfg = sgb_channel($row->channel);
         $sentToday = (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM $t WHERE channel=%s AND sent_at>=%d AND status IN ('sent','delivered','read')", $row->channel, $midnight));
         if ($sentToday >= (int) $s['daily_cap'] && (int) $row->priority < 1) { continue; }

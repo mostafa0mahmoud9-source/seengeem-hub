@@ -109,6 +109,7 @@ function sgb_pull($req) {
     global $wpdb;
     $t = $wpdb->prefix . 'sgb_outbox';
     $ch = $req->get_param('channel') === 'staff' ? 'staff' : 'students';
+    if (sgb_in_quiet_hours()) { return array(); }   // خارج 8ص–9م: لا إرسال إطلاقًا
     if (sgb_paused_info()) { return array(); }
     if (function_exists('sgb_delivery_guard') && sgb_delivery_guard($ch)) { return array(); }
     if ($req->get_param('src') !== 'mobile') { $l = sgb_lease($ch, (string) $req->get_param('inst')); if (!$l[0]) { return array(); } }

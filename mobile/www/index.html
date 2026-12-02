@@ -218,7 +218,7 @@ function renderBanner(){var b='';
     else if(f>0)b=banner('bad','⚠️ '+f+' رسالة فشلت','إعادة المحاولة','retryAll()');
     else if(R.import.mode!=='auto')b=banner('warn','⏸ الإرسال التلقائي متوقف','تشغيله',"impSet({mode:'auto'})");
     else if(unl.length)b=banner('warn','📵 واتساب غير مربوط: من الصفحة الرئيسية امسح كود QR (بتعملها مرة واحدة)');
-    else if(D.quiet_now)b=banner('info','🌙 ساعات الهدوء: الإرسال يكمّل الصبح');
+    else if(D.quiet_now)b=banner('info','🌙 خارج وقت الإرسال (8 ص – 9 م): الإرسال يكمّل الصبح');
     else b=banner('ok','✅ كل شيء شغّال','⏹ إيقاف الإرسال فورًا','pauseSend()');}
   if(OTA_MIN)b=banner('warn','🔄 يلزم تحديث كامل للتطبيق (إصدار '+esc(OTA_MIN)+') — التحديثات الصغيرة بعده تلقائية','تحميل التحديث',"window.open('https://github.com/mostafa0mahmoud9-source/seengeem-hub/releases/latest/download/SeenGeem-Assistant.apk','_system')")+b;
   $('banner').innerHTML=b}
