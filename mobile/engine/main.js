@@ -159,22 +159,21 @@ async function startChannel(ch) {
     let version; try { version = (await WW.fetchLatestBaileysVersion()).version; } catch (e) { /* default */ }
     const B = WW.Browsers;
     const sock = (WW.default || WW.makeWASocket)({
-      auth: state, getMessage: async (key) => SENTMAP.get(key && key.id), logger: quiet, printQRInTerminal: false, syncFullHistory: false, markOnlineOnConnect: false,
+      auth: state, getMessage: async (key) => { try { const j = await api('msg-by-wa?wa_id=' + encodeURIComponent(key && key.id || '') + '&src=mobile'); if (j && j.body) return { conversation: j.body }; } catch (e) { /* fallback */ } return SENTMAP.get(key && key.id); }, logger: quiet, printQRInTerminal: false, syncFullHistory: false, markOnlineOnConnect: false,
       connectTimeoutMs: 60000, browser: B && B.ubuntu ? B.ubuntu('Chrome') : ['Ubuntu', 'Chrome', '22.04'], ...(version ? { version } : {}),
     });
     if (RT[ch].gen !== gen) { try { sock.end(undefined); } catch (e) { /* ignore */ } return; }
     RT[ch].client = sock;
     sock.ev.on('creds.update', saveCreds);
     // الردود الواردة: الموقع يتجاهلها طالما الكمبيوتر شغّال (لا تكرار)
-    sock.ev.on('messages.update', async ups => {
+    sock.ev.on('messages.update', ups => {
       try {
-        const items = [];
         for (const u of ups || []) {
           if (!u || !u.key || !u.key.fromMe || !u.update) continue;
           const st = Number(u.update.status);
-          if (st >= 3 && u.key.id) items.push({ wa_id: u.key.id, status: st >= 4 ? 'read' : 'delivered' });
+          if (st >= 3 && u.key.id) RCPT.set(u.key.id, st >= 4 ? 'read' : 'delivered');
         }
-        if (items.length) await api('ack-status', { method: 'POST', body: JSON.stringify({ src: 'mobile', items }) });
+        scheduleRcpt();
       } catch (e) { /* ignore */ }
     });
     sock.ev.on('messages.upsert', async ev => {
@@ -253,6 +252,20 @@ function ledgerAdd(it) {
 const INFLIGHT = {};   // id -> وقت البدء (يمنع حلقتين من إرسال نفس الرسالة معًا)
 
 // رسائل أُرسلت حديثًا: مطلوبة لإعادة الإرسال لو جهاز المستلم فشل في فك التشفير (وإلا تظهر «في انتظار هذه الرسالة»)
+
+// 2.10.5: تأكيدات الاستلام تُجمَّع 20 ثانية قبل الإرسال للموقع (حتى يكون الموقع سجّل wa_id الرسالة أولًا) وتُعاد مرة لو فشل الطلب
+const RCPT = new Map(); let rcptT = null;
+function scheduleRcpt() {
+  if (rcptT) return;
+  rcptT = setTimeout(async () => {
+    rcptT = null;
+    const items = Array.from(RCPT.entries()).map(([wa_id, status]) => ({ wa_id, status }));
+    RCPT.clear();
+    if (!items.length || !cfg.site || !cfg.key) return;
+    try { await api('ack-status', { method: 'POST', body: JSON.stringify({ src: 'mobile', items }) }); }
+    catch (e) { for (const it of items) if (!RCPT.has(it.wa_id)) RCPT.set(it.wa_id, it.status); setTimeout(scheduleRcpt, 60000); }
+  }, 20000);
+}
 const SENTMAP = new Map();
 function rememberSent(msg) {
   try { if (msg && msg.key && msg.key.id && msg.message) { SENTMAP.set(msg.key.id, msg.message); if (SENTMAP.size > 500) SENTMAP.delete(SENTMAP.keys().next().value); } } catch (e) { /* ignore */ }

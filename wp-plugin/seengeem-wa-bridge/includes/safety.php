@@ -117,7 +117,7 @@ function sgb_health() {
         if ($day >= $dcap) { $warn[] = 'وصلنا للحد اليومي، باقي الرسائل بكرة.'; }
         $level = ($st !== 'ready' && $mst !== 'ready') ? 'bad' : ($rate >= 20 ? 'warn' : 'ok');
         $out[$ch] = array('label' => $labels[$ch], 'level' => $level, 'age_days' => round($age, 1), 'hour' => array($hour, $hcap), 'day' => array($day, $dcap), 'new' => array($newT, $ncap),
-            'fail_rate' => $rate, 'queue' => $queue, 'eta_days' => $eta, 'desktop' => $st, 'mobile' => $mst, 'mobile_age_min' => $mts ? (int) round((time() - $mts) / 60) : null, 'warnings' => $warn);
+            'rcpt' => sgb_rcpt_stats($ch), 'fail_rate' => $rate, 'queue' => $queue, 'eta_days' => $eta, 'desktop' => $st, 'mobile' => $mst, 'mobile_age_min' => $mts ? (int) round((time() - $mts) / 60) : null, 'warnings' => $warn);
     }
     return $out;
 }

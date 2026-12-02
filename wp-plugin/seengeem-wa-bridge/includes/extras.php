@@ -257,6 +257,21 @@ add_action('rest_api_init', function () {
         }
         return array('ok' => true);
     }));
+    register_rest_route($ns, '/msg-by-wa', array('methods' => 'GET', 'permission_callback' => 'sgb_auth', 'callback' => function ($req) {
+        global $wpdb;
+        $t = $wpdb->prefix . 'sgb_outbox';
+        $wid = sanitize_text_field((string) $req->get_param('wa_id'));
+        if ($wid === '') { return array('ok' => false); }
+        $r = $wpdb->get_row($wpdb->prepare("SELECT id,channel,body FROM $t WHERE wa_id=%s", $wid));
+        if (!$r) { return array('ok' => false); }
+        // طلب المستلم إعادة الإرسال = لم يستطع فك التشفير من أول مرة: نسجّله للمراقبة
+        $log = (array) get_option('sgb_retry_log', array());
+        $L = isset($log[$r->channel]) ? (array) $log[$r->channel] : array();
+        $L[] = array(time(), (int) $r->id);
+        $log[$r->channel] = array_slice($L, -300);
+        update_option('sgb_retry_log', $log, false);
+        return array('ok' => true, 'body' => $r->body);
+    }));
     register_rest_route($ns, '/pause', array('methods' => 'POST', 'permission_callback' => 'sgb_auth', 'callback' => function ($req) {
         $b = (array) $req->get_json_params();
         $h = max(1, min(168, (int) (isset($b['hours']) ? $b['hours'] : 24)));
@@ -429,6 +444,16 @@ add_action('sgb_cron', function () {
 /** 2.10.2: حارس التسليم — لو أُرسلت رسائل كثيرة ولم يصل تأكيد استلام لأي منها (والتأكيدات شغالة لهذا الرقم)، نوقف الإرسال لحماية الرقم */
 function sgb_delivery_guard($ch) {
     global $wpdb;
+    // عاصفة طلبات إعادة فك التشفير: 8+ رسائل وأغلبها (70%+) المستلم طلب إعادة إرسالها = غالبًا «في انتظار هذه الرسالة»
+    if (!get_transient('sgb_rg_' . $ch)) {
+        set_transient('sgb_rg_' . $ch, 1, 300);
+        $rs = sgb_rcpt_stats($ch);
+        if ($rs['sent'] >= 8 && $rs['retry'] >= 8 && $rs['retry'] * 100 >= 70 * $rs['sent']) {
+            update_option('sgb_pause', array('until' => time() + 3 * 3600, 'channel' => $ch, 'reason' => 'أغلب الرسائل المرسلة (' . $rs['retry'] . ' من ' . $rs['sent'] . ') المستلمون طلبوا إعادة فك تشفيرها — احتمال تظهر لهم «في انتظار هذه الرسالة». توقف 3 ساعات.'), false);
+            if (function_exists('sgb_alert')) { sgb_alert('retry:' . $ch, 'تحذير: أغلب رسائل ' . ($ch === 'students' ? 'رقم الطلاب' : 'رقم المدرسين') . ' ما فتحتش عند المستلمين (طلبات إعادة فك تشفير ' . $rs['retry'] . ' من ' . $rs['sent'] . '). الإرسال وقف 3 ساعات.', $ch); }
+            return true;
+        }
+    }
     $on = (array) get_option('sgb_rcpt_on', array());
     if (empty($on[$ch])) { return false; }
     if (get_transient('sgb_dg_' . $ch)) { return false; }
@@ -442,4 +467,18 @@ function sgb_delivery_guard($ch) {
     update_option('sgb_pause', array('until' => time() + 3 * 3600, 'channel' => $ch, 'reason' => 'أُرسلت ' . $sent . ' رسائل ولم يصل تأكيد استلام لأي منها — توقف 3 ساعات لحماية الرقم. افحص الرقم وابعت رسالة تجربة.'), false);
     if (function_exists('sgb_alert')) { sgb_alert('nodeliv:' . $ch, 'أُرسلت ' . $sent . ' رسائل من ' . ($ch === 'students' ? 'رقم الطلاب' : 'رقم المدرسين') . ' ولم يتأكد استلام أي منها. الإرسال وقف 3 ساعات لحماية الرقم.', $ch); }
     return true;
+}
+
+
+/** 2.10.5: إحصاءات التسليم للمراقبة: مُرسَل / وصل تأكيد استلام / طلبات إعادة فك التشفير في فترة */
+function sgb_rcpt_stats($ch, $secs = 7200) {
+    global $wpdb;
+    $t = $wpdb->prefix . 'sgb_outbox';
+    $from = time() - $secs;
+    $sent = (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM $t WHERE channel=%s AND status IN ('sent','delivered','read') AND sent_at>=%d AND sent_at<=%d", $ch, $from, time() - 120));
+    $dlv = (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM $t WHERE channel=%s AND status IN ('delivered','read') AND sent_at>=%d", $ch, $from));
+    $log = (array) get_option('sgb_retry_log', array());
+    $ids = array();
+    foreach (isset($log[$ch]) ? (array) $log[$ch] : array() as $e) { if ((int) $e[0] >= $from) { $ids[(int) $e[1]] = 1; } }
+    return array('sent' => $sent, 'delivered' => $dlv, 'retry' => count($ids));
 }
