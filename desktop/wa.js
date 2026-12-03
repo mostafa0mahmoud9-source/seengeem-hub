@@ -111,6 +111,14 @@ async function diag(ch, err) {
     await api('diag', { method: 'POST', body: JSON.stringify({ ch, t: Date.now(), v: app.getVersion(), engine: 'baileys', err: String(err && err.message || err).slice(0, 300), log: tail }) });
   } catch (e) { /* ignore */ }
 }
+let LIBV = '';
+function libVersion() {
+  if (LIBV) return LIBV;
+  try { LIBV = require('@whiskeysockets/baileys/package.json').version; } catch (e) {
+    try { const p = require.resolve('@whiskeysockets/baileys'); let d = path.dirname(p); for (let i = 0; i < 4; i++) { const f = path.join(d, 'package.json'); if (fs.existsSync(f)) { const j = JSON.parse(fs.readFileSync(f, 'utf8')); if (j.name === '@whiskeysockets/baileys') { LIBV = j.version; break; } } d = path.dirname(d); } } catch (e2) { /* ignore */ }
+  }
+  return LIBV || '0';
+}
 function digits(v) { return String(v || '').split('@')[0].split(':')[0].replace(/\D/g, ''); }
 
 async function startChannel(ch) {
@@ -196,7 +204,11 @@ async function startChannel(ch) {
           const jid = (m.key && m.key.remoteJid) || '';
           if (!m.message || m.key.fromMe || jid.endsWith('@g.us') || jid.endsWith('@broadcast') || jid === 'status@broadcast' || jid.endsWith('@newsletter')) continue;
           const body = m.message.conversation || (m.message.extendedTextMessage && m.message.extendedTextMessage.text) || '';
-          const from = digits(m.key.senderPn || m.key.remoteJidAlt || jid);
+          let from = digits(m.key.senderPn || m.key.remoteJidAlt || jid);
+          if (jid.endsWith('@lid') && !(m.key.senderPn || m.key.remoteJidAlt)) {   // رقم مخفي (LID): نحاول نحوله لرقم حقيقي، وإلا نتجاهل الرد بدل ما نسجل رقم غلط
+            let pn = ''; try { const r = sock.signalRepository && sock.signalRepository.lidMapping && await sock.signalRepository.lidMapping.getPNForLID(jid); pn = r ? digits(r) : ''; } catch (e) { /* ignore */ }
+            if (!pn) continue; from = pn;
+          }
           await api('incoming', { method: 'POST', body: JSON.stringify({ channel: ch, from, body }) });
         }
       } catch (e) { /* ignore */ }
@@ -287,7 +299,7 @@ async function loop(ch, gen) {
   while (RT[ch] && RT[ch].gen === gen && RT[ch].client && S[ch] && S[ch].state === 'ready') {
     try {
       await flushAcks();
-      const items = await api('pull?channel=' + ch + '&inst=' + encodeURIComponent(cfg.inst || ''));
+      const items = await api('pull?channel=' + ch + '&inst=' + encodeURIComponent(cfg.inst || '') + '&lib=' + encodeURIComponent(libVersion()));
       if (items && items.length) { LAST_ACT = Date.now(); }
       for (const it of items) {
         if (INFLIGHT[it.id] && Date.now() - INFLIGHT[it.id] < 600000) { continue; }

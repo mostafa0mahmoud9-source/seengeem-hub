@@ -109,7 +109,16 @@ function sgb_pull($req) {
     global $wpdb;
     $t = $wpdb->prefix . 'sgb_outbox';
     $ch = $req->get_param('channel') === 'staff' ? 'staff' : 'students';
-    if (sgb_in_quiet_hours()) { return array(); }   // خارج 8ص–9م: لا إرسال إطلاقًا
+    if (sgb_in_quiet_hours()) { return array(); }
+    // 2.10.6: الإرسال فقط من مكتبة واتساب 7+ (الإصدار 6 لا يفهم عناوين LID فتظهر الرسائل «في انتظار هذه الرسالة» عند المستلم)
+    if ($req->get_param('src') === 'mobile') {
+        if (get_option('sgb_mobile_send') !== '1') { return array(); }
+    } else {
+        $lib = (string) $req->get_param('lib');
+        $lg = (array) get_option('sgb_lib', array());
+        if (!isset($lg[$ch]) || $lg[$ch][0] !== $lib) { $lg[$ch] = array($lib, time()); update_option('sgb_lib', $lg, false); }
+        if ((int) $lib < 7) { return array(); }
+    }   // خارج 8ص–9م: لا إرسال إطلاقًا
     if (sgb_paused_info()) { return array(); }
     if (function_exists('sgb_delivery_guard') && sgb_delivery_guard($ch)) { return array(); }
     if ($req->get_param('src') !== 'mobile') { $l = sgb_lease($ch, (string) $req->get_param('inst')); if (!$l[0]) { return array(); } }

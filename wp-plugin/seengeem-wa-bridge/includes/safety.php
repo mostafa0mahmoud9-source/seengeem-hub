@@ -110,12 +110,14 @@ function sgb_health() {
         $mst = isset($gm[$ch]['state']) ? $gm[$ch]['state'] : 'idle';
         $mts = isset($gm[$ch]['ts']) ? (int) $gm[$ch]['ts'] : 0;
         $warn = array();
+        $lg = (array) get_option('sgb_lib', array());
+        if (isset($lg[$ch]) && (int) $lg[$ch][0] < 7 && time() - (int) $lg[$ch][1] < 3600) { $warn[] = 'مكتبة واتساب في البرنامج قديمة (' . ($lg[$ch][0] ?: 'غير معروفة') . ') والإرسال متوقف لحد ما يتثبت تحديث البرنامج (2.11.0). الرسائل بتستنى في الطابور.'; }
         if ($st !== 'ready' && $mst !== 'ready') { $warn[] = 'الرقم غير متصل لا على الكمبيوتر ولا على الموبايل — لا يمكن الإرسال.'; }
         elseif ($st !== 'ready') { $warn[] = 'الكمبيوتر غير متصل بهذا الرقم' . ($mst === 'ready' ? '، والموبايل هو اللي هيرسل.' : '.'); }
         if ($rate >= 20) { $warn[] = 'نسبة الفشل مرتفعة (' . $rate . '%) — راجع الأرقام قبل ما الرقم يتأثر.'; }
         if ($hour >= $hcap) { $warn[] = 'وصلنا لحد الساعة، الرسائل بتستنى الساعة الجاية.'; }
         if ($day >= $dcap) { $warn[] = 'وصلنا للحد اليومي، باقي الرسائل بكرة.'; }
-        $level = ($st !== 'ready' && $mst !== 'ready') ? 'bad' : ($rate >= 20 ? 'warn' : 'ok');
+        $level = (($st !== 'ready' && $mst !== 'ready') || (isset($lg[$ch]) && (int) $lg[$ch][0] < 7 && time() - (int) $lg[$ch][1] < 3600)) ? 'bad' : ($rate >= 20 ? 'warn' : 'ok');
         $out[$ch] = array('label' => $labels[$ch], 'level' => $level, 'age_days' => round($age, 1), 'hour' => array($hour, $hcap), 'day' => array($day, $dcap), 'new' => array($newT, $ncap),
             'rcpt' => sgb_rcpt_stats($ch), 'fail_rate' => $rate, 'queue' => $queue, 'eta_days' => $eta, 'desktop' => $st, 'mobile' => $mst, 'mobile_age_min' => $mts ? (int) round((time() - $mts) / 60) : null, 'warnings' => $warn);
     }

@@ -40,6 +40,10 @@ jobs:
         working-directory: desktop
         env:
           PUPPETEER_SKIP_DOWNLOAD: 'true'
+      - name: اختبار مكتبة واتساب 7 على Node 20 (نفس نسخة Electron 33) — لو فشل يتوقف البناء
+        shell: bash
+        working-directory: desktop
+        run: npx -y node@20.18.1 scripts/baileys-check.mjs
       - run: npm run dist
         working-directory: desktop
       - uses: actions/upload-artifact@v4

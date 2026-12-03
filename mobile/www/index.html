@@ -251,7 +251,7 @@ function mobEngineInit(){var P=nodeP();if(!P||!S.url||!S.key){return}
   (P.whenReady?P.whenReady():Promise.resolve()).then(go).catch(go);
   setInterval(function(){mobSend({cmd:'status'})},8000);setTimeout(renderMob,3000)}
 function renderMob(){var c=$('mobcard');if(!c)return;if(!nodeP()){c.style.display='none';return}c.style.display='';
-  var h='<h3>📲 الإرسال من الموبايل</h3><p class="muted" style="margin:0 0 8px">الموبايل بيرسل لوحده لما الكمبيوتر يقفل أو يسكت أكتر من 4 دقايق. كل رقم لازم يتربط بالموبايل مرة واحدة.</p>';
+  var h='<h3>📲 الإرسال من الموبايل</h3><p class="bad" style="margin:0 0 8px">⚠️ الإرسال من الموبايل موقوف مؤقتًا: مكتبة واتساب على الأندرويد قديمة وبتخلّي الرسائل تظهر «في انتظار هذه الرسالة» عند الناس. الإرسال من الكمبيوتر فقط لحد ما نحدّث الموبايل.</p>';
   if(!MST){h+='<p class="muted">المحرك لسه ما ردّش... لو فضل كده، اقفل التطبيق وافتحه تاني.</p>'}
   else{['students','staff'].forEach(function(k){var d=(MST.channels||{})[k]||{state:'idle'};
     h+='<div class="row"><span>'+esc((d.label)||k)+'</span><b class="'+(d.state==='ready'?'ok':(d.state==='error'?'bad':''))+'">'+esc(MTXT[d.state]||d.state)+'</b></div>'+(d.error?'<div class="bad" style="font-size:13px">'+esc(d.error)+'</div>':'')});
