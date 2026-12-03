@@ -19,7 +19,7 @@ function sgb_qr_cap($ch = 'students') {
     if (!get_option('sgb_warmup', 1)) { return $max; }
     $first = sgb_qr_first($ch);
     $days = $first ? (time() - $first) / 86400 : 0;
-    $cap = $days < 7 ? 25 : ($days < 14 ? 40 : ($days < 30 ? 70 : 100));   // 2.9.11: سقف يومي هادئ لحماية الرقم
+    $cap = $days < 7 ? 15 : ($days < 14 ? 25 : ($days < 30 ? 40 : 60));   // 2.10.8: تخفيف إضافي   // 2.9.11: سقف يومي هادئ لحماية الرقم
     return min($max, $cap);
 }
 
@@ -89,8 +89,16 @@ function sgb_staff_block_reason($phone, $rk) {
 }
 /** عمر الخط بالأيام (يبدأ من أول إرسال ناجح بعد آخر إعادة ضبط للأمان) */
 function sgb_safe_age($ch) { $f = sgb_qr_first($ch); return $f ? (time() - $f) / 86400 : 0; }
-function sgb_hour_cap($ch) { $a = sgb_safe_age($ch); return $a < 7 ? 4 : ($a < 14 ? 6 : ($a < 30 ? 10 : 15)); }
-function sgb_new_cap($ch) { $a = sgb_safe_age($ch); return $a < 7 ? 6 : ($a < 14 ? 10 : ($a < 30 ? 16 : 24)); }
+function sgb_hour_cap($ch) { $a = sgb_safe_age($ch); return $a < 7 ? 3 : ($a < 14 ? 4 : ($a < 30 ? 6 : 8)); }
+function sgb_new_cap($ch) { $a = sgb_safe_age($ch); return $a < 7 ? 4 : ($a < 14 ? 6 : ($a < 30 ? 10 : 14)); }
+/** 2.10.8: وضع التخفيف — رسائل التشجيع والمتابعة العامة والتذكيرات التسويقية لا تُرسل (تبقى منتظرة وتنتهي صلاحيتها). يُلغى بالخيار sgb_light=0. */
+function sgb_rule_light_skip($rk) {
+    if (get_option('sgb_light', '1') === '0') { return false; }
+    $rk = (string) $rk;
+    if (in_array($rk, array('eng_manual', 'eng_report'), true)) { return false; }
+    if (strpos($rk, 'eng_') === 0 || strpos($rk, 'jr_o1r_') === 0 || strpos($rk, 'jr_o2r_') === 0) { return true; }
+    return in_array($rk, array('motivation', 'weekly', 'winback', 'inactive', 'unwatched', 'incomplete'), true);
+}
 /** هل بيننا وبين الرقم تعامل سابق؟ (رسالة وصلت له، أو رد علينا) */
 function sgb_known_contact($phone) {
     global $wpdb;
@@ -171,11 +179,12 @@ function sgb_pull_inner($req) {
     $out = array(); $n = 0; $picked = array();
     foreach ($rows as $r) {
         if (count($out) >= 1) { break; }
+        if (sgb_rule_light_skip($r->rule_key)) { continue; }
         // رقم واحد = رسالة واحدة في الدفعة، وفاصل 6 ساعات بين الرسائل الآلية لنفس الرقم (الأولوية العالية والرسائل اليدوية مستثناة)
         $rk = (string) $r->rule_key;
         if ((int) $r->priority < 5 && !in_array($rk, array('manual', 'eng_manual', 'eng_report', 'manager_digest', 'mgr_daily', 'mgr_followup', 'test'), true)) {
             if (isset($picked[$r->to_phone])) { continue; }
-            $lim = time() - 6 * 3600;
+            $lim = time() - 24 * 3600;
             if ($wpdb->get_var($wpdb->prepare("SELECT id FROM $t WHERE to_phone=%s AND id<>%d AND ((status IN ('sent','delivered','read') AND sent_at>%d) OR (status='sending' AND next_try>%d)) AND rule_key IS NOT NULL AND rule_key NOT IN ('manual','eng_manual') LIMIT 1", $r->to_phone, $r->id, $lim, $lim))) { continue; }
         }
         $picked[$r->to_phone] = 1;
