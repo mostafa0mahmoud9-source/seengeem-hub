@@ -105,7 +105,18 @@ add_action('init', function () {
     update_option('sgb_safe_v2', time(), false);
 });
 
+/** 2.10.7: غلاف حماية للسحب — سحب واحد في المرة لكل خط، حد أدنى 10 ثوانٍ بين السحبين، وإيقاف 60 ثانية لو السحب أبطأ من ثانيتين (يحمي الموقع من تراكم الطلبات). */
 function sgb_pull($req) {
+    $ch = $req->get_param('channel') === 'staff' ? 'staff' : 'students';
+    if (get_transient('sgb_pl_slow')) { return array(); }
+    if (get_transient('sgb_pl_' . $ch)) { return array(); }
+    set_transient('sgb_pl_' . $ch, 1, 10);
+    $t0 = microtime(true);
+    $out = sgb_pull_inner($req);
+    if (microtime(true) - $t0 > 2) { set_transient('sgb_pl_slow', 1, 60); }
+    return $out;
+}
+function sgb_pull_inner($req) {
     global $wpdb;
     $t = $wpdb->prefix . 'sgb_outbox';
     $ch = $req->get_param('channel') === 'staff' ? 'staff' : 'students';
@@ -150,10 +161,10 @@ function sgb_pull($req) {
     $left = max(0, sgb_qr_cap($ch) - $done);
     $minp = sgb_in_quiet_hours() ? 1 : -1000;   // كانت 0 فتُهمل الرسائل ذات الأولوية السالبة (الجماعية) ولا تُسحب أبدًا
     $rows = $wpdb->get_results($wpdb->prepare(
-        "SELECT id,to_phone,body,priority,rule_key FROM $t WHERE status='qr_pending' AND channel=%s AND priority>=%d AND (priority>=2 OR %d>0) ORDER BY priority DESC, id ASC LIMIT 400", $ch, $minp, $left));
+        "SELECT id,to_phone,body,priority,rule_key FROM $t WHERE status='qr_pending' AND channel=%s AND priority>=%d AND (priority>=2 OR %d>0) ORDER BY priority DESC, id ASC LIMIT 120", $ch, $minp, $left));
     // 2.10.1: ترتيب بالأهمية: الأولوية، ثم نوع الرسالة (حرجة قبل التشجيع)، ثم الأقدم؛ والمعروفين قبل الجدد داخل أول 60
     usort($rows, function ($a, $b) { if ((int) $a->priority !== (int) $b->priority) { return (int) $b->priority - (int) $a->priority; } $ta = sgb_rule_tier($a->rule_key); $tb = sgb_rule_tier($b->rule_key); if ($ta !== $tb) { return $tb - $ta; } return (int) $a->id - (int) $b->id; });
-    $rows = array_slice($rows, 0, 60);
+    $rows = array_slice($rows, 0, 20);
     foreach ($rows as $k => $r) { if (sgb_phone_fake($r->to_phone)) { $wpdb->update($t, array('status' => 'cancelled', 'error' => 'رقم وهمي أو غير صالح'), array('id' => $r->id)); unset($rows[$k]); } }
     $kn = array(); foreach ($rows as $r) { $kn[$r->id] = sgb_known_contact($r->to_phone) ? 1 : 0; }
     usort($rows, function ($a, $b) use ($kn) { if ((int) $a->priority !== (int) $b->priority) { return (int) $b->priority - (int) $a->priority; } $ta = sgb_rule_tier($a->rule_key); $tb = sgb_rule_tier($b->rule_key); if ($ta !== $tb) { return $tb - $ta; } if ($kn[$a->id] !== $kn[$b->id]) { return $kn[$b->id] - $kn[$a->id]; } return (int) $a->id - (int) $b->id; });

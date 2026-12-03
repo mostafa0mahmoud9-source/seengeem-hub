@@ -340,3 +340,16 @@ add_action('rest_api_init', function () {
         return array('ok' => true, 'deleted' => sgb_purge_dupes());
     }));
 });
+
+
+/** 2.10.7: فهارس على رقم المستلم والإرسال (مرة واحدة) — كانت استعلامات السحب تفحص الجدول كله فتُثقل الموقع. */
+add_action('init', function () {
+    if (get_option('sgb_idx_2107')) { return; }
+    update_option('sgb_idx_2107', time(), false);
+    global $wpdb;
+    $t = $wpdb->prefix . 'sgb_outbox';
+    $have = array();
+    foreach ((array) $wpdb->get_results("SHOW INDEX FROM $t") as $r) { $have[$r->Key_name] = 1; }
+    if (empty($have['ph'])) { $wpdb->query("ALTER TABLE $t ADD INDEX ph (to_phone, status)"); }
+    if (empty($have['sa'])) { $wpdb->query("ALTER TABLE $t ADD INDEX sa (channel, sent_at)"); }
+});
